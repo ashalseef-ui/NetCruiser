@@ -88,8 +88,8 @@ internal class AdaptiveStreamExporter(
         id = id,
         title = targetFile.name,
         message =
-          if (exportedToPublic) "Saved to Downloads/VoltBrowser/${targetFile.name}"
-          else "Saved inside Volt Browser (use Save As to export)",
+          if (exportedToPublic) "Saved to Downloads/NetCruiser/${targetFile.name}"
+          else "Saved inside NetCruiser (use Save As to export)",
         ongoing = false,
         targetFile = targetFile,
         mimeType = "video/mp4",
@@ -316,8 +316,8 @@ internal class AdaptiveStreamExporter(
       id = id,
       title = finalTargetFile.name,
       message =
-        if (exportedToPublic) "Saved to Downloads/VoltBrowser/${finalTargetFile.name}"
-        else "Saved inside Volt Browser (use Save As to export)",
+        if (exportedToPublic) "Saved to Downloads/NetCruiser/${finalTargetFile.name}"
+        else "Saved inside NetCruiser (use Save As to export)",
       ongoing = false,
       targetFile = finalTargetFile,
       mimeType = finalMime,

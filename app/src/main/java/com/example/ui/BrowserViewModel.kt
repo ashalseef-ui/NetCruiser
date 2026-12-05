@@ -1200,7 +1200,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       referer = referer,
       contentDisposition = contentDisposition,
     )
-    showMessage("Downloading — will auto-save to Downloads/VoltBrowser")
+    showMessage("Downloading — will auto-save to Downloads/NetCruiser")
   }
 
   fun cancelDownload(id: Long) {
@@ -1225,7 +1225,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     viewModelScope.launch {
       val ok = withContext(Dispatchers.IO) { mediaDownloader.exportToPublicDownloads(item) }
       showMessage(
-        if (ok) "Saved to device Downloads/VoltBrowser"
+        if (ok) "Saved to device Downloads/NetCruiser"
         else "Use Save As to choose a folder on this Android version"
       )
     }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Volt Browser"
+rootProject.name = "NetCruiser"
 
 include(":app")

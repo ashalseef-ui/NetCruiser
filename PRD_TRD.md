@@ -1,8 +1,8 @@
-# Volt Browser — Product Requirements Document (PRD) & Technical Requirements Document (TRD)
+# NetCruiser — Product Requirements Document (PRD) & Technical Requirements Document (TRD)
 
 **Document Version:** 1.0  
 **Last Updated:** 2026-11-26  
-**Product Name:** Volt Browser  
+**Product Name:** NetCruiser  
 **Application ID:** `com.aistudio.voltbrowser.xkqvmw` (Namespace: `com.example`)  
 **Platform:** Android (Kotlin + Jetpack Compose, `minSdk 24`, `targetSdk 36`)  
 **License:** MIT  
@@ -12,9 +12,9 @@
 ## Part 1: Product Requirements Document (PRD)
 
 ### 1.1 Product Vision & Executive Summary
-**Volt Browser** is a privacy-first, high-speed Android web browser engineered for distraction-free browsing, native media extraction/playback, and built-in multi-layer network privacy—all wrapped in an architectural **Graphite Ember** (dark) and **Alabaster Paper** (light) interface.
+**NetCruiser** is a privacy-first, high-speed Android web browser engineered for distraction-free browsing, native media extraction/playback, and built-in multi-layer network privacy—all wrapped in an architectural **Cyber Obsidian** (dark) and **Zen Light** (light) interface.
 
-Unlike bloated browsers or third-party wrapper tools, Volt Browser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard / Proxy / Encrypted DNS-over-HTTPS (DoH)** network layer, strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
+Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard / Proxy / Encrypted DNS-over-HTTPS (DoH)** network layer, 5-tier **NetCruiser Shield** (`TurboShield`) ad/tracker filtering, strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
 
 > **Scope Note:** Legacy ad-blocker / Turbo Shield filtering engines have been intentionally removed from the product scope. Bandwidth savings, tracker minimization, and network hygiene are instead delivered via **Lite Data Saver**, **HTTPS-Only Mode**, **Encrypted DoH DNS** (including optional DNS-level filtering providers), **Private Tab isolation**, and **Exit & Erase**.
 
@@ -43,7 +43,7 @@ Unlike bloated browsers or third-party wrapper tools, Volt Browser combines a lo
 - Window popups (`window.open` / `target="_blank"`) triggered by user gestures open safely as new tabs rather than being silently dropped.
 
 #### FR-2: Omnibox & Start Page (`Speed Dial`)
-- **Start Page:** Editorial `VOLT` header with live Session Data counter, quick Private Tab and Exit & Erase actions, a bespoke basalt-and-ember hero card with inline search + Tunnel status chip, a 3-tile real telemetry row (`AVG LOAD`, `DATA SAVED`, `HTTPS GUARD`), and a 3-column squircle Pinned Workspace grid.
+- **Start Page:** Editorial `NetCruiser` header with live Session Data counter, quick Private Tab and Exit & Erase actions, a bespoke basalt-and-ember hero card with inline search + Tunnel status chip, a 3-tile real telemetry row (`AVG LOAD`, `DATA SAVED`, `HTTPS GUARD`), and a 3-column squircle Pinned Workspace grid.
 - **Floating Command Dock:** Rounded bottom dock housing the unified URL/search capsule (security indicator, search engine badge, URL input, Media Studio stream-count pill) and a 6-slot navigation row (`Back`, `Forward`, `Home`, `Tabs`, `Network & Tunnel`, `Menu`).
 - **Quick Search Engine Strip:** Horizontal selector supporting 12 search engines (DuckDuckGo, Google, Brave Search, Mojeek, Marginalia Search, Yandex, Kagi, Qwant, Ecosia, SearXNG, YaCy, Wikipedia).
 - **Adaptive Form Factors:** Uses a `NavigationRail` on tablet/expanded screens and supports edge swipe Back/Forward overlays and Find-in-Page.
@@ -82,7 +82,7 @@ Unlike bloated browsers or third-party wrapper tools, Volt Browser combines a lo
 ## Part 2: Technical Requirements Document (TRD)
 
 ### 2.1 System Architecture & Package Structure
-Volt Browser follows a modular **MVVM** architecture with unidirectional `StateFlow` state management (`BrowserViewModel`) and clean separation across five packages under `com.example`:
+NetCruiser follows a modular **MVVM** architecture with unidirectional `StateFlow` state management (`BrowserViewModel`) and clean separation across five packages under `com.example`:
 
 | Package | Key Components | Responsibility |
 | :--- | :--- | :--- |

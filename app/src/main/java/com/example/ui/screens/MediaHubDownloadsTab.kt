@@ -92,7 +92,7 @@ internal fun MediaHubDownloadsTab(
         EmptyMediaState(
           title = "No downloads yet",
           subtitle =
-            "Downloads support PDFs, ZIPs, APKs, documents, images, audio, and videos. Files auto-save to Downloads/VoltBrowser.",
+            "Downloads support PDFs, ZIPs, APKs, documents, images, audio, and videos. Files auto-save to Downloads/NetCruiser.",
         )
       }
     } else {
@@ -162,7 +162,7 @@ internal fun MediaHubDownloadsTab(
                       DownloadStatus.CANCELLED -> "Cancelled"
                       else ->
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                          "${formatBytes(dl.downloadedBytes)} • Saved to Downloads/VoltBrowser"
+                          "${formatBytes(dl.downloadedBytes)} • Saved to Downloads/NetCruiser"
                         } else {
                           "${formatBytes(dl.downloadedBytes)} • Tap Save As to export"
                         }
@@ -345,7 +345,7 @@ private fun DeviceStoragePermissionCard(
           Text(
             text =
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                "Auto-Saving to Device Downloads/VoltBrowser"
+                "Auto-Saving to Device Downloads/NetCruiser"
               } else {
                 "Device Folder Export Ready"
               },

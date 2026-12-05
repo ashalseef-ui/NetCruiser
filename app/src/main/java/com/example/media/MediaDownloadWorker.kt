@@ -241,7 +241,7 @@ class MediaDownloadWorker(
 
     val notification =
       NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_volt_stat)
+        .setSmallIcon(R.drawable.ic_netcruiser_stat)
         .setContentTitle(fileName)
         .setContentText(statusText)
         .setContentIntent(openIntent)
@@ -267,7 +267,7 @@ class MediaDownloadWorker(
       val channel =
         NotificationChannel(
           CHANNEL_ID,
-          "Volt Downloads",
+          "NetCruiser Downloads",
           NotificationManager.IMPORTANCE_LOW,
         )
       manager.createNotificationChannel(channel)

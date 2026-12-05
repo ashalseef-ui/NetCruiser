@@ -345,7 +345,7 @@ class MediaDownloader(
       val rawName =
         suggestedFileName?.takeIf { it.isNotBlank() }
           ?: parseDispositionFileName(contentDisposition)
-          ?: "volt_file_${System.currentTimeMillis() % 100_000}"
+          ?: "NetCruiser_file_${System.currentTimeMillis() % 100_000}"
       val ensured = ensureFileExtension(rawName, resolvedMime, isAdaptiveStream = false)
       val finalName = sanitizeFileNamePreservingExtension(ensured)
       val downloadDir = resolveDownloadDirectory()
@@ -380,8 +380,8 @@ class MediaDownloader(
           id = id,
           title = targetFile.name,
           message =
-            if (exported) "Saved to Downloads/VoltBrowser/${targetFile.name}"
-            else "Saved inside Volt Browser (use Save As to export)",
+            if (exported) "Saved to Downloads/NetCruiser/${targetFile.name}"
+            else "Saved inside NetCruiser (use Save As to export)",
           ongoing = false,
           targetFile = targetFile,
           mimeType = resolvedMime,
@@ -649,8 +649,8 @@ class MediaDownloader(
       id = id,
       title = targetFile.name,
       message =
-        if (exportedToPublic) "Saved to Downloads/VoltBrowser/${targetFile.name}"
-        else "Saved inside Volt Browser (use Save As to export)",
+        if (exportedToPublic) "Saved to Downloads/NetCruiser/${targetFile.name}"
+        else "Saved inside NetCruiser (use Save As to export)",
       ongoing = false,
       targetFile = targetFile,
       mimeType = resolvedFinalMime,
@@ -830,7 +830,7 @@ class MediaDownloader(
       val trimmed = name.trim()
       if (isAdaptiveStream) {
         val base = if (trimmed.contains('.')) trimmed.substringBeforeLast('.') else trimmed
-        return "${base.ifBlank { "volt_video" }}.mp4"
+        return "${base.ifBlank { "NetCruiser_video" }}.mp4"
       }
       if (trimmed.contains('.') && trimmed.substringAfterLast('.').length in 1..8) {
         return trimmed
@@ -840,7 +840,7 @@ class MediaDownloader(
         MIME_TO_EXT[cleanMime]
           ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(cleanMime)
           ?: "bin"
-      return "${trimmed.ifBlank { "volt_file" }}.$ext"
+      return "${trimmed.ifBlank { "NetCruiser_file" }}.$ext"
     }
 
     fun guessDownloadFileName(
@@ -849,7 +849,7 @@ class MediaDownloader(
       mimeType: String?,
       isAdaptiveStream: Boolean,
     ): String {
-      if (isAdaptiveStream) return "volt_video_${System.currentTimeMillis() % 100_000}.mp4"
+      if (isAdaptiveStream) return "NetCruiser_video_${System.currentTimeMillis() % 100_000}.mp4"
       val fromDisp = parseDispositionFileName(contentDisposition)
       if (!fromDisp.isNullOrBlank()) {
         return ensureFileExtension(fromDisp, mimeType, isAdaptiveStream = false)
@@ -866,7 +866,7 @@ class MediaDownloader(
         runCatching { url.toUri().lastPathSegment }
           .getOrNull()
           ?.takeIf { it.isNotBlank() && it != "/" }
-      val base = lastSegment ?: "volt_file_${System.currentTimeMillis() % 100_000}"
+      val base = lastSegment ?: "NetCruiser_file_${System.currentTimeMillis() % 100_000}"
       return ensureFileExtension(base, cleanMime, isAdaptiveStream = false)
     }
 
@@ -876,7 +876,7 @@ class MediaDownloader(
           .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
           .replace(Regex("\\s+"), " ")
           .trim('.', ' ')
-      if (cleaned.isBlank()) return "volt_download.bin"
+      if (cleaned.isBlank()) return "NetCruiser_download.bin"
       val dotIdx = cleaned.lastIndexOf('.')
       if (dotIdx <= 0 || dotIdx == cleaned.lastIndex) {
         return cleaned.take(80)
@@ -884,7 +884,7 @@ class MediaDownloader(
       val ext = cleaned.substring(dotIdx + 1).take(10)
       val maxBase = (80 - ext.length - 1).coerceAtLeast(16)
       val base = cleaned.substring(0, dotIdx).take(maxBase).trim('.', ' ')
-      return "${base.ifBlank { "volt_file" }}.$ext"
+      return "${base.ifBlank { "NetCruiser_file" }}.$ext"
     }
 
     fun parseDataUrl(dataUrl: String): DecodedDataUrl? = DataUrlDecoder.parse(dataUrl)

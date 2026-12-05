@@ -81,7 +81,7 @@ object TurboShield {
 
   private val EMPTY_JSON_BYTES = "{}".toByteArray(StandardCharsets.UTF_8)
   private val EMPTY_VAST_BYTES = "<VAST version=\"3.0\"></VAST>".toByteArray(StandardCharsets.UTF_8)
-  private val EMPTY_CSS_BYTES = "/* blocked by volt shield */".toByteArray(StandardCharsets.UTF_8)
+  private val EMPTY_CSS_BYTES = "/* blocked by NetCruiser Shield */".toByteArray(StandardCharsets.UTF_8)
   private val EMPTY_HTML_BYTES = "<!doctype html><html><head></head><body></body></html>".toByteArray(StandardCharsets.UTF_8)
 
   /** Hosts where domain-level blocking must NEVER blanket-trigger; only explicit ad path/query rules apply. */

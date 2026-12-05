@@ -1,6 +1,6 @@
-# Volt Browser
+# NetCruiser
 
-Volt Browser is a privacy-focused Android web browser built with Kotlin and Jetpack Compose (`minSdk 24`).
+NetCruiser is a privacy-focused Android web browser built with Kotlin and Jetpack Compose (`minSdk 24`).
 
 ## Implemented Features
 - **Multi-Tab WebView Pool & Private Tab Protection**: Fast tab switching, isolated private/incognito sessions (`LOAD_NO_CACHE`, separate WebView profile cookies when supported, and dynamic `FLAG_SECURE` screenshot/recents blocking), plus edge swipe navigation.

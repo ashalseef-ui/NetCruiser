@@ -52,7 +52,7 @@ internal class MediaExportHelper(private val context: Context) {
           put(MediaStore.Downloads.DISPLAY_NAME, fileName)
           put(MediaStore.Downloads.MIME_TYPE, safeMime)
           put(MediaStore.MediaColumns.SIZE, sourceFile.length())
-          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VoltBrowser")
+          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/NetCruiser")
           put(MediaStore.Downloads.IS_PENDING, 1)
         }
       val destUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
@@ -144,7 +144,7 @@ internal class MediaExportHelper(private val context: Context) {
         val channel =
           NotificationChannel(
             channelId,
-            "Volt Downloads",
+            "NetCruiser Downloads",
             NotificationManager.IMPORTANCE_DEFAULT,
           )
         manager.createNotificationChannel(channel)
@@ -178,7 +178,7 @@ internal class MediaExportHelper(private val context: Context) {
 
       val notification =
         NotificationCompat.Builder(context, channelId)
-          .setSmallIcon(R.drawable.ic_volt_stat)
+          .setSmallIcon(R.drawable.ic_netcruiser_stat)
           .setContentTitle(title)
           .setContentText(message)
           .setContentIntent(contentIntent)

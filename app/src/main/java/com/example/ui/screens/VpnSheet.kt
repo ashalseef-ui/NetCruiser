@@ -303,7 +303,7 @@ fun FreePublicVpnSheet(
       text = {
         Text(
           text =
-            "Free public proxies (ProxyScrape, GeoNode, and public lists) are run by unknown third parties. Plain HTTP traffic can be read or altered by the proxy operator.\n\nUse HTTPS websites or WireGuard VPN for sensitive browsing. Volt Browser will also warn before opening plain HTTP pages over a public relay.",
+            "Free public proxies (ProxyScrape, GeoNode, and public lists) are run by unknown third parties. Plain HTTP traffic can be read or altered by the proxy operator.\n\nUse HTTPS websites or WireGuard VPN for sensitive browsing. NetCruiser will also warn before opening plain HTTP pages over a public relay.",
           style = MaterialTheme.typography.bodyMedium,
         )
       },

@@ -159,7 +159,7 @@ class VoltVpnService : VpnService() {
       val channel =
         NotificationChannel(
           channelId,
-          "Volt Encrypted VPN",
+          "NetCruiser Encrypted VPN",
           NotificationManager.IMPORTANCE_LOW,
         )
       manager.createNotificationChannel(channel)
@@ -183,8 +183,8 @@ class VoltVpnService : VpnService() {
 
     val notification: Notification =
       NotificationCompat.Builder(this, channelId)
-        .setSmallIcon(R.drawable.ic_volt_stat)
-        .setContentTitle("Volt Encrypted VPN Active")
+        .setSmallIcon(R.drawable.ic_netcruiser_stat)
+        .setContentTitle("NetCruiser Encrypted VPN Active")
         .setContentText("DNS encrypted via ${currentProvider.displayName}")
         .setOngoing(true)
         .setContentIntent(openAppIntent)
@@ -207,7 +207,7 @@ class VoltVpnService : VpnService() {
 
     val builder =
       Builder()
-        .setSession("Volt Encrypted VPN (${currentProvider.displayName})")
+        .setSession("NetCruiser Encrypted VPN (${currentProvider.displayName})")
         .setMtu(1500)
         .addAddress(TUN_CLIENT_IP, 32)
         .addDnsServer(TUN_DNS_IP)

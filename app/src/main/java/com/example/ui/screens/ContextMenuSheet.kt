@@ -186,7 +186,7 @@ fun WebContextMenuSheet(
         ContextMenuActionRow(
           icon = Icons.Default.PlayCircle,
           title = "Play in Internal Player",
-          subtitle = "Volt Cinema player with speed, PiP & background audio",
+          subtitle = "NetCruiser Cinema player with speed, PiP & background audio",
           accentColor = voltColors.amberAccent,
           onClick = {
             onPlayMediaInternal(mUrl, target.mediaTitle, target.mediaKind, target.pageUrl)
@@ -207,7 +207,7 @@ fun WebContextMenuSheet(
           ContextMenuActionRow(
             icon = Icons.Default.Download,
             title = "Download Media",
-            subtitle = "Save directly to Downloads/VoltBrowser",
+            subtitle = "Save directly to Downloads/NetCruiser",
             accentColor = voltColors.emeraldShield,
             onClick = {
               onDismiss()

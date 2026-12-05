@@ -226,7 +226,7 @@ fun SecurityTelemetrySheet(
             }
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Volt Ad Remover • ${settings.adBlockerType.displayName}",
+                text = "NetCruiser Shield • ${settings.adBlockerType.displayName}",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
               )

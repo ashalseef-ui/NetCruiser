@@ -75,7 +75,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-initiated encrypted DNS VPN privacy tunnel for Volt Browser" />
+                android:value="User-initiated encrypted DNS VPN privacy tunnel for NetCruiser" />
         </service>
 
         <service

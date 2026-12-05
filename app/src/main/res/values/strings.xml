@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Volt Browser</string>
+    <string name="app_name">NetCruiser</string>
     <string name="new_tab">New Tab</string>
     <string name="new_private_tab">Private Tab</string>
     <string name="close_tab">Close tab</string>

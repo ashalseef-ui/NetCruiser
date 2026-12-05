@@ -252,7 +252,7 @@ fun MediaPlayerOverlay(
             }
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = state.activeMedia?.title ?: "Volt Cinema",
+                text = state.activeMedia?.title ?: "NetCruiser Cinema",
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 maxLines = 1,

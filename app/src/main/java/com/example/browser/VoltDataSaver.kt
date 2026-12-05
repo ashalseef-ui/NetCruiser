@@ -54,7 +54,7 @@ object VoltDataSaver {
         "text/plain",
         "utf-8",
         404,
-        "Skipped by Volt Data Saver",
+        "Skipped by NetCruiser Data Saver",
         mapOf("Cache-Control" to "no-store"),
         ByteArrayInputStream(ByteArray(0)),
       )

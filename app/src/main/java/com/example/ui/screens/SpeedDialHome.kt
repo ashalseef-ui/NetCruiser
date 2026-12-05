@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
@@ -146,7 +147,7 @@ fun SpeedDialHome(
               Box(contentAlignment = Alignment.Center) {
                 Icon(
                   imageVector =
-                    if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Bolt,
+                    if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Explore,
                   contentDescription = null,
                   tint = if (isIncognito) Color.White else voltColors.onBrandAccent,
                   modifier = Modifier.size(20.dp),
@@ -155,7 +156,7 @@ fun SpeedDialHome(
             }
             Column {
               Text(
-                text = if (isIncognito) "VOLT PRIVATE" else "VOLT",
+                text = if (isIncognito) "NetCruiser Private" else "NetCruiser",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
               )
@@ -271,7 +272,7 @@ fun SpeedDialHome(
             if (!isLight) {
               Image(
                 painter = painterResource(id = R.drawable.img_speed_dial_hero),
-                contentDescription = "Volt Browser architectural prism banner",
+                contentDescription = "NetCruiser architectural prism banner",
                 contentScale = ContentScale.Crop,
                 alpha = 0.72f,
                 modifier = Modifier.matchParentSize(),
