@@ -130,17 +130,17 @@ internal fun VpnProxySectionCard(
               .clickable(onClick = onToggleDetails),
         ) {
           Text(
-            text = "Web Proxy (DE & IN First)",
+            text = "Web Proxy",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
             text =
               when {
-                state.isFetchingRelays || state.isConnectingRelay -> "Scanning DE/IN & global proxies..."
+                state.isFetchingRelays || state.isConnectingRelay -> "Checking fastest relays..."
                 state.activeRelay != null ->
                   "${state.activeRelay.country} • ${state.activeRelay.ip}:${state.activeRelay.port} (${state.activeRelay.protocol})"
-                else -> "Public feeds + Private Auth (user:pass@ip:port)"
+                else -> "Free relays or custom HTTP/SOCKS5 proxy"
               },
             style = MaterialTheme.typography.labelSmall,
             color =
@@ -218,7 +218,7 @@ internal fun VpnProxySectionCard(
               }
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = if (state.activeRelay != null) "Next Fastest" else "Scan DE & IN",
+                text = if (state.activeRelay != null) "Next Fastest" else "Fastest Relay",
                 style = MaterialTheme.typography.labelMedium,
               )
             }

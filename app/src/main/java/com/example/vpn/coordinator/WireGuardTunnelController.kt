@@ -4,7 +4,6 @@ import com.example.browser.VoltSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.vpn.PublicRelayManager
-import com.example.vpn.VoltVpnService
 import com.example.vpn.VpnTunnelState
 import com.example.vpn.WireGuardManager
 import com.example.vpn.WireGuardMode
@@ -26,7 +25,6 @@ internal class WireGuardTunnelController(
   private val scope: CoroutineScope,
   private val settingsFlow: StateFlow<BrowserSettings>,
   private val stateFlow: MutableStateFlow<VpnTunnelState>,
-  private val onStopDnsVpn: (silent: Boolean) -> Unit,
   private val onRefreshExitIp: () -> Unit,
   private val onStopAllWebViewLoads: () -> Unit,
   private val onKillSwitchBlockingChanged: (Boolean) -> Unit,
@@ -64,9 +62,6 @@ internal class WireGuardTunnelController(
   fun connectCloudflareWarp(silentStartup: Boolean = false) {
     if (stateFlow.value.isWireGuardConnecting) return
     scope.launch {
-      if (VoltVpnService.runtimeStats.value.isRunning) {
-        onStopDnsVpn(true)
-      }
       if (stateFlow.value.activeRelay != null) {
         relayManager.clearWebViewProxy {}
         speedEngine.setActiveProxy(null)
@@ -203,9 +198,6 @@ internal class WireGuardTunnelController(
     }
 
     scope.launch {
-      if (VoltVpnService.runtimeStats.value.isRunning) {
-        onStopDnsVpn(true)
-      }
       if (stateFlow.value.activeRelay != null) {
         relayManager.clearWebViewProxy {}
         speedEngine.setActiveProxy(null)
@@ -300,24 +292,6 @@ internal class WireGuardTunnelController(
       if (!silent) {
         onRefreshExitIp()
         onShowMessage("WireGuard VPN disconnected")
-      }
-    }
-  }
-
-  suspend fun disconnectBeforeStartingDnsVpn() {
-    if (stateFlow.value.isWireGuardActive) {
-      expectedWireGuardDisconnect = true
-      stopStatsPolling()
-      wireGuardManager.disconnect()
-      stateFlow.update {
-        it.copy(
-          isWireGuardActive = false,
-          wireGuardMode = WireGuardMode.NONE,
-          wireGuardProfileName = "",
-          wireGuardEndpoint = "",
-          wireGuardRxBytes = 0L,
-          wireGuardTxBytes = 0L,
-        )
       }
     }
   }

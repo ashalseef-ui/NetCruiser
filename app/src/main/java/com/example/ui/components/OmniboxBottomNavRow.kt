@@ -2,13 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Public
@@ -166,31 +162,22 @@ internal fun OmniboxTabPeekBanner(
   }
 }
 
-/** 6-slot ergonomic bottom action bar (Back, Forward, Home/Private, Tabs counter, VPN, Menu). */
-@OptIn(ExperimentalFoundationApi::class)
+/** 5-slot ergonomic bottom action bar (Back, Home, Tabs counter, Network, Menu). */
 @Composable
 internal fun OmniboxBottomNavRow(
   tab: BrowserTabState,
   tabCount: Int,
   isVpnActive: Boolean,
-  haptics: HapticFeedback,
   onBack: () -> Unit,
-  onForward: () -> Unit,
   onHome: () -> Unit,
-  onNewPrivateTab: () -> Unit,
   onOpenTabs: () -> Unit,
   onOpenVpnSheet: () -> Unit,
   onOpenMenu: () -> Unit,
-  onTabSwipeDragXChange: (Float) -> Unit,
-  onSwipeLeft: () -> Unit,
-  onSwipeRight: () -> Unit,
 ) {
   val voltColors = LocalVoltColors.current
-  val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
-  val latestOnSwipeRight by rememberUpdatedState(onSwipeRight)
 
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
     horizontalArrangement = Arrangement.SpaceEvenly,
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -209,35 +196,8 @@ internal fun OmniboxBottomNavRow(
     }
 
     IconButton(
-      onClick = onForward,
-      enabled = tab.canGoForward || (tab.isSpeedDial && tab.url.isNotBlank()),
-      modifier = Modifier.weight(1f).testTag("nav_forward_button"),
-    ) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-        contentDescription = stringResource(R.string.cd_forward),
-        tint =
-          if (tab.canGoForward || (tab.isSpeedDial && tab.url.isNotBlank()))
-            MaterialTheme.colorScheme.onSurface
-          else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-      )
-    }
-
-    // Home (Tap = Start Page, Long-press = New Private Tab)
-    Box(
-      modifier =
-        Modifier.weight(1f)
-          .minimumInteractiveComponentSize()
-          .clip(RoundedCornerShape(12.dp))
-          .combinedClickable(
-            onClick = onHome,
-            onLongClick = {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              onNewPrivateTab()
-            },
-          )
-          .testTag("nav_home_button"),
-      contentAlignment = Alignment.Center,
+      onClick = onHome,
+      modifier = Modifier.weight(1f).testTag("nav_home_button"),
     ) {
       Icon(
         imageVector = Icons.Default.Home,
@@ -246,37 +206,12 @@ internal fun OmniboxBottomNavRow(
       )
     }
 
-    // Tabs Switcher Counter (Tap = open Tab Deck, Swipe L/R = switch tabs)
+    // Tabs Switcher Counter
     Box(
       modifier =
         Modifier.weight(1f)
           .minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(12.dp))
-          .pointerInput(Unit) {
-            var horizontalSum = 0f
-            detectHorizontalDragGestures(
-              onDragStart = {
-                horizontalSum = 0f
-                onTabSwipeDragXChange(0f)
-              },
-              onHorizontalDrag = { change, dragAmount ->
-                change.consume()
-                horizontalSum += dragAmount
-                onTabSwipeDragXChange(horizontalSum)
-              },
-              onDragEnd = {
-                if (horizontalSum > 48f) {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  latestOnSwipeRight()
-                } else if (horizontalSum < -48f) {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  latestOnSwipeLeft()
-                }
-                onTabSwipeDragXChange(0f)
-              },
-              onDragCancel = { onTabSwipeDragXChange(0f) },
-            )
-          }
           .clickable(onClick = onOpenTabs)
           .padding(vertical = 8.dp)
           .testTag("nav_tabs_button"),

@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,12 +39,19 @@ internal fun DirectUrlAndLocalMediaTab(
   directUrlInput: String,
   onDirectUrlChange: (String) -> Unit,
   onStreamDirectUrl: (String) -> Unit,
+  onResolvePlaylistUrl: (String) -> Unit,
   onDownloadDirectUrl: (String) -> Unit,
   onOpenExternalDirectUrl: (String) -> Unit,
   onPickVideo: () -> Unit,
+  onPickMultipleVideos: () -> Unit = {},
   onPickAudioOrMedia: () -> Unit,
+  onPickMultipleFiles: () -> Unit = {},
 ) {
   val voltColors = LocalVoltColors.current
+  val trimmed = directUrlInput.trim()
+  val isHttpUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
+  val isDataUrl = trimmed.startsWith("data:", ignoreCase = true)
+
   LazyColumn(
     contentPadding = PaddingValues(20.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -57,7 +66,7 @@ internal fun DirectUrlAndLocalMediaTab(
       OutlinedTextField(
         value = directUrlInput,
         onValueChange = onDirectUrlChange,
-        label = { Text("Paste any file (.pdf, .zip, .apk) or media URL") },
+        label = { Text("Paste media, playlist (.m3u8/.mpd), or file URL") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("direct_media_url_input"),
       )
@@ -67,11 +76,8 @@ internal fun DirectUrlAndLocalMediaTab(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Button(
-          onClick = {
-            val trimmed = directUrlInput.trim()
-            if (trimmed.startsWith("http")) onStreamDirectUrl(trimmed)
-          },
-          enabled = directUrlInput.trim().startsWith("http"),
+          onClick = { if (isHttpUrl) onStreamDirectUrl(trimmed) },
+          enabled = isHttpUrl,
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier.weight(1f).height(46.dp),
           colors =
@@ -85,15 +91,8 @@ internal fun DirectUrlAndLocalMediaTab(
           Text("Stream")
         }
         OutlinedButton(
-          onClick = {
-            val trimmed = directUrlInput.trim()
-            if (trimmed.startsWith("http") || trimmed.startsWith("data:", ignoreCase = true)) {
-              onDownloadDirectUrl(trimmed)
-            }
-          },
-          enabled =
-            directUrlInput.trim().startsWith("http") ||
-              directUrlInput.trim().startsWith("data:", ignoreCase = true),
+          onClick = { if (isHttpUrl || isDataUrl) onDownloadDirectUrl(trimmed) },
+          enabled = isHttpUrl || isDataUrl,
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier.weight(1f).height(46.dp).testTag("direct_url_download_button"),
         ) {
@@ -103,52 +102,97 @@ internal fun DirectUrlAndLocalMediaTab(
         }
       }
       Spacer(modifier = Modifier.height(8.dp))
-      OutlinedButton(
-        onClick = {
-          val trimmed = directUrlInput.trim()
-          if (trimmed.startsWith("http")) onOpenExternalDirectUrl(trimmed)
-        },
-        enabled = directUrlInput.trim().startsWith("http"),
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("direct_external_player_button"),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Play in External Player")
+        OutlinedButton(
+          onClick = {
+            if (isHttpUrl) {
+              onResolvePlaylistUrl(trimmed)
+              onDirectUrlChange("")
+            }
+          },
+          enabled = isHttpUrl,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(44.dp).testTag("direct_resolve_playlist_button"),
+        ) {
+          Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(17.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Extract Streams", maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = { if (isHttpUrl) onOpenExternalDirectUrl(trimmed) },
+          enabled = isHttpUrl,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(44.dp).testTag("direct_external_player_button"),
+        ) {
+          Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("External App", maxLines = 1)
+        }
       }
     }
 
     item {
       Spacer(modifier = Modifier.height(6.dp))
       Text(
-        text = "Device Media (Zero-Permission Picker)",
+        text = "External & Device Media (Zero-Permission Picker)",
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Spacer(modifier = Modifier.height(8.dp))
-      Button(
-        onClick = onPickVideo,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("pick_local_video_button"),
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = voltColors.brandAccent,
-            contentColor = voltColors.onBrandAccent,
-          ),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(imageVector = Icons.Default.VideoLibrary, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Pick Video from Gallery")
+        Button(
+          onClick = onPickVideo,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_local_video_button"),
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = voltColors.brandAccent,
+              contentColor = voltColors.onBrandAccent,
+            ),
+        ) {
+          Icon(imageVector = Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Pick Video", maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = onPickMultipleVideos,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_multi_video_button"),
+        ) {
+          Icon(imageVector = Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Queue Videos", maxLines = 1)
+        }
       }
       Spacer(modifier = Modifier.height(8.dp))
-      OutlinedButton(
-        onClick = onPickAudioOrMedia,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("pick_local_audio_button"),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Open Audio / Media File")
+        OutlinedButton(
+          onClick = onPickAudioOrMedia,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_local_audio_button"),
+        ) {
+          Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Open File", maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = onPickMultipleFiles,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_multi_audio_button"),
+        ) {
+          Icon(imageVector = Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Queue Files", maxLines = 1)
+        }
       }
     }
   }

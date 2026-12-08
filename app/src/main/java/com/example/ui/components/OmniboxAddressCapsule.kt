@@ -12,8 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,11 +42,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +50,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +63,10 @@ import com.example.data.BrowserTabState
 import com.example.data.SearchEngine
 import com.example.ui.theme.LocalVoltColors
 import com.example.ui.theme.badgeAccentColor
-import kotlin.math.abs
 
 /**
- * Primary omnibox input capsule with security shield badge, swipeable search-engine pill,
- * URL/query field, reload/hard-reload controls, and trailing Media Studio pill trigger.
+ * Primary omnibox input capsule with clear TLS/shield badge, tap-to-switch search engine pill,
+ * URL/query field, and reload/hard-reload controls.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,18 +84,11 @@ internal fun RowScope.OmniboxAddressCapsule(
   onToggleEngineTray: () -> Unit,
   onCommitNavigate: (String) -> Unit,
   onQueryChange: (String) -> Unit,
-  onCycleSearchEngine: (Int) -> Unit,
   onReloadOrStop: () -> Unit,
   onHardReload: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
-  onOpenTabs: () -> Unit,
 ) {
   val voltColors = LocalVoltColors.current
-  var swipeDirection by remember { mutableIntStateOf(1) }
-
-  val latestOnCycleEngine by rememberUpdatedState(onCycleSearchEngine)
-  val latestOnOpenTabs by rememberUpdatedState(onOpenTabs)
-  val latestIsFocused by rememberUpdatedState(isFocused)
 
   val capsuleShape = RoundedCornerShape(18.dp)
   val engineAccent = searchEngine.badgeAccentColor(voltColors.isLightTheme)
@@ -127,53 +111,25 @@ internal fun RowScope.OmniboxAddressCapsule(
           color = capsuleBorderColor,
           shape = capsuleShape,
         )
-        .pointerInput(Unit) {
-          var sumX = 0f
-          var sumY = 0f
-          detectDragGestures(
-            onDragStart = {
-              sumX = 0f
-              sumY = 0f
-            },
-            onDrag = { change, dragAmount ->
-              if (!latestIsFocused) {
-                change.consume()
-                sumX += dragAmount.x
-                sumY += dragAmount.y
-              }
-            },
-            onDragEnd = {
-              if (latestIsFocused) return@detectDragGestures
-              if (abs(sumX) > abs(sumY) && abs(sumX) > 42f) {
-                val step = if (sumX < 0f) 1 else -1
-                swipeDirection = step
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                latestOnCycleEngine(step)
-              } else if (sumY < -44f && abs(sumY) > abs(sumX)) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                latestOnOpenTabs()
-              }
-            },
-          )
-        }
         .padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    // Security / uBlock Origin State Button
-    val adShieldOff = !adBlockerEnabled || tab.isAdBlockPausedForSite
-    val shieldTint =
+    // TLS Connection Security + AdBlock Status Pill
+    val isInsecureHttp = !tab.isSpeedDial && !tab.isSecure
+    val adShieldActive = adBlockerEnabled && !tab.isAdBlockPausedForSite
+    val badgeTint =
       when {
-        tab.isMediaCompatBypassEnabled || adShieldOff -> voltColors.amberAccent
+        isInsecureHttp -> voltColors.amberAccent
         tab.isIncognito -> voltColors.incognitoAccent
-        !tab.isSpeedDial && !tab.isSecure -> voltColors.amberAccent
-        else -> voltColors.emeraldShield
+        adShieldActive -> voltColors.emeraldShield
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
       }
     Row(
       modifier =
         Modifier.minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(14.dp))
-          .background(shieldTint.copy(alpha = 0.14f))
+          .background(badgeTint.copy(alpha = 0.14f))
           .clickable(onClick = onOpenSecuritySheet)
           .padding(horizontal = 8.dp, vertical = 8.dp)
           .testTag("security_shield_button"),
@@ -183,61 +139,35 @@ internal fun RowScope.OmniboxAddressCapsule(
       Icon(
         imageVector =
           when {
-            tab.isMediaCompatBypassEnabled -> Icons.Default.Warning
-            tab.isIncognito -> Icons.Outlined.VisibilityOff
+            isInsecureHttp -> Icons.Default.Warning
+            tab.isSpeedDial && tab.isIncognito -> Icons.Outlined.VisibilityOff
             tab.isSpeedDial -> Icons.Default.Shield
-            tab.isSecure -> Icons.Default.Lock
-            else -> Icons.Default.Warning
+            else -> Icons.Default.Lock
           },
         contentDescription = stringResource(R.string.cd_security_shield),
-        tint = shieldTint,
+        tint = badgeTint,
         modifier = Modifier.size(16.dp),
       )
       if (!tab.isSpeedDial && tab.trackersBlockedOnPage > 0) {
         Text(
           text = if (tab.trackersBlockedOnPage > 99) "99+" else "${tab.trackersBlockedOnPage}",
           style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-          color = shieldTint,
+          color = badgeTint,
           maxLines = 1,
           softWrap = false,
         )
       }
     }
 
-    // Search Engine Pill (Tap = open tray, Swipe = cycle engine)
+    // Search Engine Selector Pill (Tap = toggle quick engine tray)
     Box(
       modifier =
         Modifier.minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(12.dp))
-          .pointerInput(Unit) {
-            var dragSum = 0f
-            detectHorizontalDragGestures(
-              onDragStart = { dragSum = 0f },
-              onHorizontalDrag = { change, dragAmount ->
-                change.consume()
-                dragSum += dragAmount
-              },
-              onDragEnd = {
-                if (abs(dragSum) > 26f) {
-                  val step = if (dragSum < 0f) 1 else -1
-                  swipeDirection = step
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  latestOnCycleEngine(step)
-                }
-              },
-            )
+          .clickable {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onToggleEngineTray()
           }
-          .combinedClickable(
-            onClick = {
-              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onToggleEngineTray()
-            },
-            onLongClick = {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              swipeDirection = 1
-              latestOnCycleEngine(1)
-            },
-          )
           .padding(horizontal = 3.dp, vertical = 4.dp)
           .testTag("omnibox_search_engine_button"),
       contentAlignment = Alignment.Center,
@@ -245,9 +175,8 @@ internal fun RowScope.OmniboxAddressCapsule(
       AnimatedContent(
         targetState = searchEngine,
         transitionSpec = {
-          val dir = swipeDirection
-          (slideInHorizontally { width -> dir * width / 2 } + fadeIn()) togetherWith
-            (slideOutHorizontally { width -> -dir * width / 2 } + fadeOut())
+          (slideInHorizontally { width -> width / 3 } + fadeIn()) togetherWith
+            (slideOutHorizontally { width -> -width / 3 } + fadeOut())
         },
         label = "omnibox_engine_badge",
       ) { targetEngine ->

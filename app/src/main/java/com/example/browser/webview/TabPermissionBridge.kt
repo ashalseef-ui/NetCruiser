@@ -23,6 +23,12 @@ class TabPermissionBridge internal constructor() {
     sessionSitePermissions.keys.removeAll { it.startsWith("$tabId|") }
   }
 
+  fun clearSessionPermissionsForHost(host: String) {
+    val clean = host.trim()
+    if (clean.isEmpty()) return
+    sessionSitePermissions.keys.removeAll { it.contains("|$clean|") }
+  }
+
   fun clearAllSessionPermissions() {
     sessionSitePermissions.clear()
   }

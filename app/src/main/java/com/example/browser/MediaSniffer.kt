@@ -19,14 +19,63 @@ object MediaSniffer {
   const val DEFAULT_BROWSER_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-  const val MIN_DOWNLOADABLE_VIDEO_BYTES = 0L // No strict minimum size restriction
+  const val MIN_DOWNLOADABLE_VIDEO_BYTES = 1_048_576L // Strictly > 1 MB (1,048,576 bytes)
+  const val MIN_DURATION_SECONDS_FOR_VIDEO = 4L
+  private const val MAX_PROBE_CACHE_ENTRIES = 200
+  private const val PROBE_CACHE_TTL_MS = 5 * 60_000L
 
   private val videoExtensions = setOf("mp4", "webm", "mkv", "mov", "m4v", "3gp", "avi", "flv")
   private val audioExtensions = setOf("mp3", "aac", "m4a", "ogg", "opus", "flac", "wav")
   private val playlistExtensions = setOf("m3u", "pls", "xspf")
+  private val imageOrThumbExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "svg", "ico", "bmp", "avif")
+
+  private val adOrJunkUrlTokenRegex =
+    Regex(
+      """(?:^|[/_.\-])(?:thumb(?:nail)?s?|thumbs?|preview(?:s|_clip|_video)?|teaser|storyboard|sprite|poster|avatar|banner|sticker|emoji|reaction|favicon|spinner|placeholder|loading|intro_loop|hover_preview|video_preview|mini_preview|micro|bumper|preroll|midroll|postroll|commercial|sponsored|ad_clip|advideo|adbreak|vast|vpaid|doubleclick|googlesyndication|googleads|pagead|adservice|adsystem)(?:$|[/_.\-\d])""",
+      RegexOption.IGNORE_CASE,
+    )
+
+  private val adOrPreviewQueryRegex =
+    Regex(
+      """(?:[?&](?:adformat|ad_type|adunit|ad_break|adtag|vast|vpaid|preroll|midroll|postroll|preview=1|thumbnail=(?:1|true)|thumb=(?:1|true)|format=thumb|size=thumb|mimetype=image))""",
+      RegexOption.IGNORE_CASE,
+    )
+
+  /**
+   * Returns true if the URL belongs to an ad server, VAST/VPAID break, tracking pixel,
+   * static image/thumbnail, animated sprite/storyboard, or hover preview micro-clip.
+   */
+  fun isLikelyAdOrThumbnailOrPreviewUrl(url: String, pageUrl: String = ""): Boolean {
+    if (url.isBlank()) return true
+    val parsed = runCatching { url.toUri() }.getOrNull() ?: return true
+    val scheme = parsed.scheme?.lowercase(Locale.US)
+    if (scheme != "http" && scheme != "https") return true
+
+    val cleanPath = (parsed.path ?: "").lowercase(Locale.US)
+    val ext = cleanPath.substringAfterLast('.', "")
+    if (ext in imageOrThumbExtensions) return true
+
+    if (adOrPreviewQueryRegex.containsMatchIn(url)) return true
+
+    val hostLower = (parsed.host ?: "").lowercase(Locale.US)
+    if (adOrJunkUrlTokenRegex.containsMatchIn(cleanPath) || adOrJunkUrlTokenRegex.containsMatchIn(hostLower)) {
+      return true
+    }
+
+    val adBlocked =
+      runCatching {
+        com.example.browser.ublock.UBlockEngine.shouldBlock(
+          uri = parsed,
+          pageUrl = pageUrl,
+          enabled = true,
+        )
+      }.getOrDefault(false)
+    return adBlocked
+  }
 
   fun classifyUrl(url: String, pageUrl: String, pageTitle: String): DetectedMediaItem? {
     if (url.isBlank() || url.startsWith("data:") || url.startsWith("blob:")) return null
+    if (isLikelyAdOrThumbnailOrPreviewUrl(url, pageUrl)) return null
     val parsed = runCatching { url.toUri() }.getOrNull() ?: return null
     val scheme = parsed.scheme?.lowercase(Locale.US)
     if (scheme != "http" && scheme != "https") return null
@@ -90,8 +139,14 @@ object MediaSniffer {
     val userAgent: String = DEFAULT_BROWSER_USER_AGENT,
   )
 
+  private data class CachedProbeEntry(
+    val timestampMs: Long,
+    val result: VideoProbeResult,
+  )
+
   private val playbackContextByUrl = java.util.concurrent.ConcurrentHashMap<String, PlaybackHeaderContext>()
   private val playbackContextByHost = java.util.concurrent.ConcurrentHashMap<String, PlaybackHeaderContext>()
+  private val probeCache = java.util.concurrent.ConcurrentHashMap<String, CachedProbeEntry>()
 
   fun registerPlaybackContext(
     mediaUrl: String,
@@ -127,6 +182,7 @@ object MediaSniffer {
   fun clearPlaybackContexts() {
     playbackContextByUrl.clear()
     playbackContextByHost.clear()
+    probeCache.clear()
   }
 
   fun getCookiesForUrl(url: String): String? =
@@ -168,6 +224,10 @@ object MediaSniffer {
     minBytes: Long = MIN_DOWNLOADABLE_VIDEO_BYTES,
   ): Boolean {
     if (httpCode !in 200..299) return false
+    if (contentLength != null) {
+      if (contentLength <= 0L) return false
+      if (minBytes > 0L && contentLength < minBytes) return false
+    }
     val mimeLower = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.US).orEmpty()
     if (
       mimeLower.startsWith("text/") ||
@@ -175,7 +235,9 @@ object MediaSniffer {
         mimeLower.startsWith("audio/") ||
         mimeLower.contains("html") ||
         mimeLower.contains("json") ||
-        mimeLower.contains("xml")
+        mimeLower.contains("xml") ||
+        mimeLower.contains("javascript") ||
+        mimeLower.contains("css")
     ) {
       return false
     }
@@ -190,77 +252,107 @@ object MediaSniffer {
 
   /**
    * Verifies that a remote URL resolves cleanly (following redirects, carrying cookies & Referer/Origin),
-   * points to a downloadable binary video resource (HTTP 2xx, non-HTML/audio/error), and exceeds [minBytes]
-   * (strictly > 1 MB by default for listed videos).
+   * does not target an ad/thumbnail/preview resource, points to a downloadable binary video resource
+   * (HTTP 2xx, non-HTML/audio/image/error), and is >= [minBytes] (1 MB by default) when size is known.
+   * Uses a bounded TTL cache to avoid duplicate network probes and save mobile data.
    */
   suspend fun probeDownloadableVideo(
     okHttpClient: OkHttpClient,
     url: String,
     referer: String? = null,
     minBytes: Long = MIN_DOWNLOADABLE_VIDEO_BYTES,
-  ): VideoProbeResult =
-    withContext(Dispatchers.IO) {
-      val headProbe =
-        runCatching {
-          val req = buildBrowserRequestBuilder(url, referer).head().build()
-          okHttpClient.newCall(req).execute().use { response ->
-            val len = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L }
-            val mime = response.header("Content-Type")?.substringBefore(';')?.trim()
-            val finalUrl = response.request.url.toString()
-            if (response.isSuccessful) {
-              val ok = isDownloadableVideoResponse(response.code, mime, len, minBytes)
-              VideoProbeResult(
-                isDownloadable = ok,
-                contentSizeBytes = len,
-                mimeType = mime,
-                resolvedUrl = finalUrl,
-              )
-            } else {
-              null
-            }
-          }
-        }.getOrNull()
+  ): VideoProbeResult {
+    if (isLikelyAdOrThumbnailOrPreviewUrl(url, referer.orEmpty())) {
+      return VideoProbeResult(isDownloadable = false)
+    }
 
-      if (headProbe != null) {
-        if (headProbe.isDownloadable) return@withContext headProbe
-        // If HEAD returned a small known size (<= minBytes) or HTML error page on 200 OK, reject immediately
-        val headMime = headProbe.mimeType?.lowercase(Locale.US).orEmpty()
-        if (headMime.contains("html") || (headProbe.contentSizeBytes != null && headProbe.contentSizeBytes <= minBytes)) {
-          return@withContext headProbe
-        }
+    val cacheKey = "$minBytes|$url"
+    val now = System.currentTimeMillis()
+    probeCache[cacheKey]?.let { cached ->
+      if (now - cached.timestampMs <= PROBE_CACHE_TTL_MS) {
+        return cached.result
       }
+      probeCache.remove(cacheKey)
+    }
 
-      // Lightweight 1-byte range GET request to follow redirects, read exact Content-Range total size & verify video MIME
-      runCatching {
-        val req =
-          buildBrowserRequestBuilder(url, referer)
-            .header("Range", "bytes=0-0")
-            .get()
-            .build()
-        okHttpClient.newCall(req).execute().use { response ->
-          val mime = response.header("Content-Type")?.substringBefore(';')?.trim()
-          val finalUrl = response.request.url.toString()
-          val contentRange = response.header("Content-Range")
-          val totalFromRange = parseTotalSizeFromContentRange(contentRange)
-          val len =
-            totalFromRange
-              ?: if (response.code == 200) {
-                response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L }
+    val result =
+      withContext(Dispatchers.IO) {
+        val headProbe =
+          runCatching {
+            val req = buildBrowserRequestBuilder(url, referer).head().build()
+            okHttpClient.newCall(req).execute().use { response ->
+              val len = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L }
+              val mime = response.header("Content-Type")?.substringBefore(';')?.trim()
+              val finalUrl = response.request.url.toString()
+              if (response.isSuccessful) {
+                val blockedRedirect = isLikelyAdOrThumbnailOrPreviewUrl(finalUrl, referer.orEmpty())
+                val ok = !blockedRedirect && isDownloadableVideoResponse(response.code, mime, len, minBytes)
+                VideoProbeResult(
+                  isDownloadable = ok,
+                  contentSizeBytes = len,
+                  mimeType = mime,
+                  resolvedUrl = finalUrl,
+                )
               } else {
                 null
               }
-          val ok = isDownloadableVideoResponse(response.code, mime, len, minBytes)
-          VideoProbeResult(
-            isDownloadable = ok,
-            contentSizeBytes = len,
-            mimeType = mime,
-            resolvedUrl = finalUrl,
-          )
+            }
+          }.getOrNull()
+
+        if (headProbe != null) {
+          if (headProbe.isDownloadable) return@withContext headProbe
+          // If HEAD returned a small known size (< minBytes), ad/thumbnail redirect, or non-video MIME on 200 OK, stop immediately to save data
+          val headMime = headProbe.mimeType?.lowercase(Locale.US).orEmpty()
+          if (
+            headMime.contains("html") ||
+              headMime.startsWith("image/") ||
+              headMime.startsWith("audio/") ||
+              (headProbe.contentSizeBytes != null && headProbe.contentSizeBytes < minBytes) ||
+              (headProbe.resolvedUrl != null && isLikelyAdOrThumbnailOrPreviewUrl(headProbe.resolvedUrl, referer.orEmpty()))
+          ) {
+            return@withContext headProbe
+          }
         }
-      }.getOrElse {
-        headProbe ?: VideoProbeResult(isDownloadable = false)
+
+        // Lightweight 1-byte range GET request to follow redirects, read exact Content-Range total size & verify video MIME
+        runCatching {
+          val req =
+            buildBrowserRequestBuilder(url, referer)
+              .header("Range", "bytes=0-0")
+              .get()
+              .build()
+          okHttpClient.newCall(req).execute().use { response ->
+            val mime = response.header("Content-Type")?.substringBefore(';')?.trim()
+            val finalUrl = response.request.url.toString()
+            val contentRange = response.header("Content-Range")
+            val totalFromRange = parseTotalSizeFromContentRange(contentRange)
+            val len =
+              totalFromRange
+                ?: if (response.code == 200) {
+                  response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L }
+                } else {
+                  null
+                }
+            val blockedRedirect = isLikelyAdOrThumbnailOrPreviewUrl(finalUrl, referer.orEmpty())
+            val ok = !blockedRedirect && isDownloadableVideoResponse(response.code, mime, len, minBytes)
+            VideoProbeResult(
+              isDownloadable = ok,
+              contentSizeBytes = len,
+              mimeType = mime,
+              resolvedUrl = finalUrl,
+            )
+          }
+        }.getOrElse {
+          headProbe ?: VideoProbeResult(isDownloadable = false)
+        }
       }
+
+    if (probeCache.size >= MAX_PROBE_CACHE_ENTRIES) {
+      probeCache.clear()
     }
+    probeCache[cacheKey] = CachedProbeEntry(timestampMs = System.currentTimeMillis(), result = result)
+    return result
+  }
 
   /**
    * Queries exact remote file size via HTTP HEAD, with a lightweight Range: bytes=0-0 GET fallback
@@ -362,6 +454,13 @@ class VoltMediaJsBridge(
         if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
           continue
         }
+        if (MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(url, pageUrl)) {
+          continue
+        }
+        val contentLen = obj.optLong("contentLength", -1L).takeIf { it > 0L }
+        if (contentLen != null && contentLen < MediaSniffer.MIN_DOWNLOADABLE_VIDEO_BYTES) {
+          continue
+        }
         val kindStr = obj.optString("kind", "VIDEO")
         val kind =
           when (kindStr) {
@@ -380,6 +479,9 @@ class VoltMediaJsBridge(
             MediaKind.VIDEO -> "video/mp4"
           }
         val duration = obj.optLong("duration", 0L).takeIf { it > 0L }
+        if (duration != null && duration < MediaSniffer.MIN_DURATION_SECONDS_FOR_VIDEO) {
+          continue
+        }
         val poster = obj.optString("poster").take(MAX_URL_LENGTH).takeIf { it.isNotBlank() }
         add(
           DetectedMediaItem(
@@ -390,6 +492,7 @@ class VoltMediaJsBridge(
             sourcePageUrl = pageUrl,
             posterUrl = poster,
             durationSeconds = duration,
+            contentSizeBytes = contentLen,
           )
         )
       }

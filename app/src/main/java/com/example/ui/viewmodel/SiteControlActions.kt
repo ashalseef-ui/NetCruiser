@@ -29,6 +29,7 @@ internal class SiteControlActions(
   private val activeTabProvider: () -> BrowserTabState,
   private val tabByIdProvider: (String) -> BrowserTabState?,
   private val updateTab: (String, (BrowserTabState) -> BrowserTabState) -> Unit,
+  private val updateTabsForHost: (String, (BrowserTabState) -> BrowserTabState) -> Unit,
   private val reloadTabById: (String) -> Unit,
   private val loadUrlInActiveEngine: (tabId: String, isIncognito: Boolean, url: String) -> Unit,
   private val pendingSitePermissionPrompt: MutableStateFlow<SitePermissionPromptState?>,
@@ -45,7 +46,7 @@ internal class SiteControlActions(
     if (host.isEmpty()) return
     val nextEnabled = !WebViewTabPool.isHostMediaCompatBypassed(current.url)
     WebViewTabPool.setHostMediaCompatBypass(current.url, nextEnabled)
-    updateTab(current.id) { it.copy(isMediaCompatBypassEnabled = nextEnabled) }
+    updateTabsForHost(host) { it.copy(isMediaCompatBypassEnabled = nextEnabled) }
     webViewPool.findWebView(current.id)?.let { wv ->
       wv.clearCache(true)
       wv.reload()
@@ -66,7 +67,7 @@ internal class SiteControlActions(
     if (host.isEmpty()) return
     val nextJs = !current.siteJsEnabled
     val persistedJs: Boolean? = if (nextJs) null else false
-    updateTab(current.id) { it.copy(siteJsEnabled = nextJs) }
+    updateTabsForHost(host) { it.copy(siteJsEnabled = nextJs) }
     scope.launch {
       repository.saveSiteJsOverride(host, persistedJs)
       reloadTabById(current.id)
@@ -86,7 +87,7 @@ internal class SiteControlActions(
     val currentlyDesktop = current.siteDesktopOverride ?: defaultDesktop
     val nextDesktop = !currentlyDesktop
     val overrideValue: Boolean? = if (nextDesktop == defaultDesktop) null else nextDesktop
-    updateTab(current.id) { it.copy(siteDesktopOverride = overrideValue) }
+    updateTabsForHost(host) { it.copy(siteDesktopOverride = overrideValue) }
     scope.launch {
       repository.saveSiteDesktopOverride(host, overrideValue)
       reloadTabById(current.id)
@@ -107,7 +108,7 @@ internal class SiteControlActions(
     val nextPaused = !WebViewTabPool.isHostAdBlockPaused(current.url)
     WebViewTabPool.setHostAdBlockPaused(current.url, nextPaused)
     webViewPool.syncAdBlockerScripts()
-    updateTab(current.id) { it.copy(isAdBlockPausedForSite = nextPaused) }
+    updateTabsForHost(host) { it.copy(isAdBlockPausedForSite = nextPaused) }
     webViewPool.findWebView(current.id)?.let { wv ->
       wv.clearCache(true)
       wv.reload()
@@ -123,7 +124,8 @@ internal class SiteControlActions(
     WebViewTabPool.setHostMediaCompatBypass(current.url, false)
     WebViewTabPool.setHostAdBlockPaused(current.url, false)
     webViewPool.syncAdBlockerScripts()
-    updateTab(current.id) {
+    webViewPool.permissionBridge.clearSessionPermissionsForHost(host)
+    updateTabsForHost(host) {
       it.copy(
         isMediaCompatBypassEnabled = false,
         isAdBlockPausedForSite = false,

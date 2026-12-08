@@ -168,7 +168,8 @@ class MediaDownloadWorker(
         val current = repository.getDownloadById(downloadId)
         val savedBytes = resolveSavedPartialBytes(targetFile, current?.downloadedBytes ?: 0L)
         val totalBytes = current?.totalBytes ?: -1L
-        val canAutoRetry = err is IOException && runAttemptCount < MAX_AUTO_RETRY_ATTEMPTS
+        val canAutoRetry =
+          DownloadTransport.isRetryableFailure(err) && runAttemptCount < MAX_AUTO_RETRY_ATTEMPTS
         if (canAutoRetry) {
           repository.updateDownloadProgress(
             id = downloadId,
@@ -278,7 +279,7 @@ class MediaDownloadWorker(
     const val WORK_TAG = "volt_media_downloads"
     private const val CHANNEL_ID = "volt_downloads_progress"
     private const val NOTIFICATION_BASE_ID = 6000
-    private const val MAX_AUTO_RETRY_ATTEMPTS = 2
+    private const val MAX_AUTO_RETRY_ATTEMPTS = 4
 
     const val KEY_DOWNLOAD_ID = "download_id"
     const val KEY_URL = "url"

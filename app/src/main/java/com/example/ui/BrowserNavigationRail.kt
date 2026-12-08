@@ -77,7 +77,7 @@ internal fun BrowserNavigationRail(
     NavigationRailItem(
       selected = false,
       onClick = onForward,
-      enabled = activeTab.canGoForward,
+      enabled = activeTab.canGoForward || (activeTab.isSpeedDial && activeTab.url.isNotBlank()),
       icon = {
         Icon(
           Icons.AutoMirrored.Filled.ArrowForward,

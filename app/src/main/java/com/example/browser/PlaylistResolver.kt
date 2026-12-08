@@ -20,6 +20,8 @@ data class PlaylistResolutionResult(
 
 object PlaylistResolver {
 
+  private const val MAX_PLAYLIST_BYTES = 512L * 1024L
+
   private data class FetchedPlaylist(
     val finalUrl: String,
     val text: String?,
@@ -29,8 +31,16 @@ object PlaylistResolver {
   suspend fun resolve(
     okHttpClient: OkHttpClient,
     item: DetectedMediaItem,
+    dataSaverEnabled: Boolean = false,
   ): PlaylistResolutionResult =
     withContext(Dispatchers.IO) {
+      if (MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(item.url, item.sourcePageUrl)) {
+        return@withContext PlaylistResolutionResult(
+          updatedParent = item.copy(isResolvingMetadata = false),
+          resolvedItems = emptyList(),
+        )
+      }
+
       val fetched = fetchPlaylistSafe(okHttpClient, item.url, item.sourcePageUrl)
       if (fetched == null) {
         return@withContext PlaylistResolutionResult(
@@ -49,7 +59,7 @@ object PlaylistResolver {
           )
         return@withContext PlaylistResolutionResult(
           updatedParent = resolvedVideo,
-          resolvedItems = listOf(resolvedVideo),
+          resolvedItems = filterDownloadableVideoCandidates(listOf(resolvedVideo)),
           isParentDownloadableVideo = false,
         )
       }
@@ -72,7 +82,7 @@ object PlaylistResolver {
             trimmed.contains("#EXT-X-TARGETDURATION", ignoreCase = true) ||
             trimmed.contains("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true) ||
             lowerUrl.contains(".m3u8")) -> {
-          resolveM3u8(okHttpClient, resolvedItem, text)
+          resolveM3u8(okHttpClient, resolvedItem, text, dataSaverEnabled)
         }
 
         trimmed.contains("<MPD", ignoreCase = true) || lowerUrl.contains(".mpd") -> {
@@ -134,26 +144,33 @@ object PlaylistResolver {
       }
     }
 
-  private fun filterDownloadableVideoCandidates(items: List<DetectedMediaItem>): List<DetectedMediaItem> =
+  internal fun filterDownloadableVideoCandidates(items: List<DetectedMediaItem>): List<DetectedMediaItem> =
     items.filter { candidate ->
       (candidate.kind == MediaKind.VIDEO || candidate.kind == MediaKind.STREAM_HLS) &&
-        !candidate.url.contains("#dash_")
+        !candidate.url.contains("#dash_") &&
+        !MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(candidate.url, candidate.sourcePageUrl) &&
+        (candidate.contentSizeBytes == null || candidate.contentSizeBytes >= MediaSniffer.MIN_DOWNLOADABLE_VIDEO_BYTES) &&
+        (candidate.durationSeconds == null || candidate.durationSeconds >= MediaSniffer.MIN_DURATION_SECONDS_FOR_VIDEO)
     }
 
   private suspend fun resolveM3u8(
     okHttpClient: OkHttpClient,
     parent: DetectedMediaItem,
     playlistText: String,
+    dataSaverEnabled: Boolean,
   ): PlaylistResolutionResult = coroutineScope {
     val parsedVariants =
-      parseHlsMasterVariants(parent, playlistText).filter { it.kind == MediaKind.STREAM_HLS }
+      filterDownloadableVideoCandidates(
+        parseHlsMasterVariants(parent, playlistText).filter { it.kind == MediaKind.STREAM_HLS }
+      )
     if (parsedVariants.isNotEmpty()) {
+      val variantBudget = if (dataSaverEnabled) 2 else 4
       val inspectedTriples =
-        parsedVariants.take(6).map { variant ->
+        parsedVariants.take(variantBudget).map { variant ->
           async {
             val mediaText = fetchPlaylistText(okHttpClient, variant.url, parent.sourcePageUrl)
             if (mediaText != null) {
-              inspectHlsMediaPlaylist(okHttpClient, variant, mediaText)
+              inspectHlsMediaPlaylist(okHttpClient, variant, mediaText, dataSaverEnabled)
             } else {
               Triple(variant.copy(isResolvingMetadata = false), emptyList(), false)
             }
@@ -161,7 +178,7 @@ object PlaylistResolver {
         }.awaitAll()
 
       val downloadableVariants = inspectedTriples.filter { it.third }.map { it.first }
-      val extractedDirectMp4s = inspectedTriples.flatMap { it.second }.distinctBy { it.url }
+      val extractedDirectMp4s = filterDownloadableVideoCandidates(inspectedTriples.flatMap { it.second }.distinctBy { it.url })
 
       val combined = (extractedDirectMp4s + downloadableVariants).distinctBy { it.url }
       val best = downloadableVariants.maxByOrNull { it.bitrateBps ?: 0L }
@@ -180,11 +197,12 @@ object PlaylistResolver {
     }
 
     val (inspectedSelf, directMp4s, isDownloadable) =
-      inspectHlsMediaPlaylist(okHttpClient, parent, playlistText)
+      inspectHlsMediaPlaylist(okHttpClient, parent, playlistText, dataSaverEnabled)
+    val filteredMp4s = filterDownloadableVideoCandidates(directMp4s)
     PlaylistResolutionResult(
       updatedParent = inspectedSelf.copy(isResolvingMetadata = false),
-      resolvedItems = directMp4s,
-      isParentDownloadableVideo = isDownloadable && directMp4s.isEmpty(),
+      resolvedItems = filteredMp4s,
+      isParentDownloadableVideo = isDownloadable && filteredMp4s.isEmpty(),
     )
   }
 
@@ -192,6 +210,7 @@ object PlaylistResolver {
     okHttpClient: OkHttpClient,
     item: DetectedMediaItem,
     mediaPlaylistText: String,
+    dataSaverEnabled: Boolean = false,
   ): Triple<DetectedMediaItem, List<DetectedMediaItem>, Boolean> {
     val stats = parseHlsMediaPlaylistStats(item.url, mediaPlaylistText)
     if (stats.isDrmProtected || stats.segmentUrls.isEmpty()) {
@@ -203,8 +222,22 @@ object PlaylistResolver {
     }
 
     val durationSec = item.durationSeconds ?: stats.totalDurationSeconds.takeIf { it > 0L }
+    if (durationSec != null && durationSec < MediaSniffer.MIN_DURATION_SECONDS_FOR_VIDEO) {
+      return Triple(
+        item.copy(isResolvingMetadata = false, durationSeconds = durationSec, segmentCount = stats.segmentUrls.size),
+        emptyList(),
+        false,
+      )
+    }
+
     var streamMeetsThreshold = false
     var estimatedBytes: Long? = null
+    val bitrateEstimatedBytes =
+      if (item.bitrateBps != null && item.bitrateBps > 0L && durationSec != null && durationSec > 0L) {
+        (item.bitrateBps / 8L) * durationSec
+      } else {
+        null
+      }
 
     if (stats.directMp4Urls.size == 1 && stats.hasByteRange) {
       val probe =
@@ -216,6 +249,10 @@ object PlaylistResolver {
         )
       streamMeetsThreshold = probe.isDownloadable
       estimatedBytes = probe.contentSizeBytes
+    } else if (dataSaverEnabled && bitrateEstimatedBytes != null) {
+      // Under Data Saver, skip probing individual HLS segments when bitrate * duration already gives a clean estimate.
+      estimatedBytes = bitrateEstimatedBytes
+      streamMeetsThreshold = bitrateEstimatedBytes >= MediaSniffer.MIN_DOWNLOADABLE_VIDEO_BYTES
     } else {
       val segProbe =
         MediaSniffer.probeDownloadableVideo(
@@ -226,13 +263,10 @@ object PlaylistResolver {
         )
       val sampleSize = segProbe.contentSizeBytes
       estimatedBytes =
-        when {
-          item.bitrateBps != null && item.bitrateBps > 0L && durationSec != null && durationSec > 0L ->
-            (item.bitrateBps / 8L) * durationSec
-          sampleSize != null && sampleSize > 0L -> sampleSize * stats.segmentUrls.size
-          else -> null
-        }
-      streamMeetsThreshold = segProbe.isDownloadable
+        bitrateEstimatedBytes
+          ?: sampleSize?.takeIf { it > 0L }?.let { it * stats.segmentUrls.size }
+      val sizeOk = estimatedBytes == null || estimatedBytes >= MediaSniffer.MIN_DOWNLOADABLE_VIDEO_BYTES
+      streamMeetsThreshold = segProbe.isDownloadable && sizeOk
     }
 
     val updatedItem =
@@ -287,16 +321,23 @@ object PlaylistResolver {
       okHttpClient.newCall(req).execute().use { response ->
         if (!response.isSuccessful) return@use null
         val finalUrl = response.request.url.toString()
+        if (MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(finalUrl, referer.orEmpty())) {
+          return@use null
+        }
         val mime = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.US).orEmpty()
         if (mime.startsWith("video/") || mime == "application/octet-stream" || mime == "binary/octet-stream") {
           return@use FetchedPlaylist(finalUrl = finalUrl, text = null, directVideoMime = mime.ifBlank { "video/mp4" })
         }
-        val body = response.body ?: return@use null
+        if (mime.startsWith("image/") || mime.startsWith("audio/")) {
+          return@use null
+        }
         val contentLength = response.header("Content-Length")?.toLongOrNull() ?: -1L
-        if (contentLength > 5_000_000L) {
+        if (contentLength > MAX_PLAYLIST_BYTES) {
           return@use FetchedPlaylist(finalUrl = finalUrl, text = null, directVideoMime = "video/mp4")
         }
-        FetchedPlaylist(finalUrl = finalUrl, text = body.string())
+        // Always cap read at MAX_PLAYLIST_BYTES even when Transfer-Encoding: chunked omits Content-Length
+        val boundedBody = response.peekBody(MAX_PLAYLIST_BYTES)
+        FetchedPlaylist(finalUrl = finalUrl, text = boundedBody.string())
       }
     }.getOrNull()
 

@@ -2,7 +2,6 @@
 -keep class com.example.VoltBrowserApp { *; }
 -keep class com.example.MainActivity { *; }
 -keep class com.example.media.VoltMediaService { *; }
--keep class com.example.vpn.VoltVpnService { *; }
 
 # Keep JavascriptInterface methods used by WebView media sniffer, touch context, and blob downloads
 -keepattributes *Annotation*,JavascriptInterface

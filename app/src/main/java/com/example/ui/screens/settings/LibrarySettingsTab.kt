@@ -18,11 +18,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +52,14 @@ import com.example.ui.theme.badgeAccentColor
 @Composable
 internal fun LibrarySettingsTab(
   settings: BrowserSettings,
+  isViewingWebPage: Boolean,
+  hasSystemAutofill: Boolean,
   onToggleLiteMode: (Boolean) -> Unit,
+  onToggleDesktopMode: (Boolean) -> Unit,
   onSelectThemeMode: (AppThemeMode) -> Unit,
   onSelectSearchEngine: (SearchEngine) -> Unit,
+  onTriggerAutofill: () -> Unit,
+  onOpenAutofillSettings: () -> Unit,
 ) {
   val voltColors = LocalVoltColors.current
 
@@ -66,13 +78,13 @@ internal fun LibrarySettingsTab(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-            text = "Zero-History & Ephemeral Storage",
+            text = "Private by Default",
             style = MaterialTheme.typography.titleSmall,
             color = voltColors.emeraldShield,
           )
           Text(
             text =
-              "Browsing history is never saved, Private tabs stay strictly off-disk, and session cookies/storage are cleared on Exit & Erase.",
+              "Browsing history is never kept, Private tabs stay off-disk, and Exit & Erase wipes session caches (with an optional full reset).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -118,6 +130,116 @@ internal fun LibrarySettingsTab(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        }
+      }
+    }
+
+    item {
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = voltColors.cardSurface,
+        border = BorderStroke(1.dp, voltColors.cardBorder),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            imageVector = Icons.Default.DesktopWindows,
+            contentDescription = null,
+            tint = voltColors.brandAccent,
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Default Desktop Layout",
+              style = MaterialTheme.typography.titleSmall,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = "Request desktop sites by default across tabs without a host pin",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = settings.desktopModeEnabled,
+            onCheckedChange = onToggleDesktopMode,
+            modifier = Modifier.testTag("global_desktop_mode_switch"),
+          )
+        }
+      }
+    }
+
+    item {
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = voltColors.cardSurface,
+        border = BorderStroke(1.dp, voltColors.cardBorder),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Password,
+              contentDescription = null,
+              tint = voltColors.brandAccent,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Device Login Autofill",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text =
+                  if (hasSystemAutofill) "System password manager active"
+                  else "Configure Android password manager",
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                  if (hasSystemAutofill) voltColors.emeraldShield
+                  else voltColors.amberAccent,
+              )
+            }
+            TextButton(onClick = onOpenAutofillSettings) {
+              Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = "Device Autofill Settings",
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Button(
+              onClick = onTriggerAutofill,
+              enabled = isViewingWebPage,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.weight(1f).testTag("settings_autofill_button"),
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = voltColors.brandAccent,
+                  contentColor = voltColors.onBrandAccent,
+                ),
+            ) {
+              Text(if (isViewingWebPage) "Fill Active Page" else "Open a Page to Fill")
+            }
+            OutlinedButton(
+              onClick = onOpenAutofillSettings,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.testTag("settings_autofill_system_button"),
+            ) {
+              Text("System")
+            }
+          }
         }
       }
     }

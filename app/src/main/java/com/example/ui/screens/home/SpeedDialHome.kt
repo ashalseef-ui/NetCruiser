@@ -8,15 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.example.data.AppThemeMode
@@ -24,12 +19,11 @@ import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
 import com.example.ui.theme.LocalVoltColors
 
-/** Start page workspace combining NetCruiser status header, inline search hero, telemetry, and pinned tiles. */
+/** Clean Start Page workspace combining NetCruiser status banner and pinned site tiles. */
 @Composable
 fun SpeedDialHome(
   isIncognito: Boolean,
   settings: BrowserSettings,
-  sessionDataUsedBytes: Long,
   isVpnActive: Boolean,
   speedDialItems: List<BookmarkEntity>,
   onOpenUrl: (String) -> Unit,
@@ -44,9 +38,7 @@ fun SpeedDialHome(
 ) {
   val voltColors = LocalVoltColors.current
   val haptics = LocalHapticFeedback.current
-  val focusManager = LocalFocusManager.current
   val isLight = settings.themeMode == AppThemeMode.ZEN_LIGHT
-  var homeSearchQuery by remember { mutableStateOf("") }
 
   val backdropBrush =
     if (isLight) {
@@ -62,13 +54,11 @@ fun SpeedDialHome(
     LazyColumn(
       modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item {
         SpeedDialTopHeader(
           isIncognito = isIncognito,
-          sessionDataUsedBytes = sessionDataUsedBytes,
-          onOpenSecuritySheet = onOpenSecuritySheet,
           onNewPrivateTab = onNewPrivateTab,
           onRequestExit = onRequestExit,
         )
@@ -80,21 +70,8 @@ fun SpeedDialHome(
           isLight = isLight,
           settings = settings,
           isVpnActive = isVpnActive,
-          homeSearchQuery = homeSearchQuery,
-          focusManager = focusManager,
-          onQueryChange = { homeSearchQuery = it },
-          onOpenVpnSheet = onOpenVpnSheet,
-          onSubmitSearch = { query ->
-            onOpenUrl(query)
-            homeSearchQuery = ""
-          },
-        )
-      }
-
-      item {
-        SpeedDialMetricsRow(
-          settings = settings,
           onOpenSecuritySheet = onOpenSecuritySheet,
+          onOpenVpnSheet = onOpenVpnSheet,
         )
       }
 

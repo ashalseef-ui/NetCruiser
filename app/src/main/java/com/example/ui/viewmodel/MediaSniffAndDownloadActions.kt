@@ -32,7 +32,7 @@ internal class MediaSniffAndDownloadActions(
   fun rescanActivePageMedia() {
     val tab = activeTabProvider()
     if (tab.isSpeedDial || tab.url.isBlank()) {
-      onShowMessage("Open a webpage first, or paste a playlist/video URL below")
+      onShowMessage("Open a webpage first, or paste a link in URL & Local")
       return
     }
     mediaSnifferCoordinator.resetTab(tab.id)

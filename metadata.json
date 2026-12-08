@@ -1,6 +1,6 @@
 {
   "name": "NetCruiser",
-  "description": "Privacy-first, high-speed Android web browser with built-in WireGuard/Proxy/DoH tunneling, TurboShield ad remover, speculative preloading, multi-stream downloader, and Media3 cinema playback.",
+  "description": "Privacy-first, high-speed Android web browser with built-in WireGuard and Proxy tunneling, uBlock Origin content blocking, speculative preloading, multi-stream downloader, and Media3 cinema playback.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.vpn.DohProvider
 import com.example.vpn.WireGuardMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -38,8 +37,6 @@ class VoltPreferences(private val context: Context) {
     val PUBLIC_PROXY_WARNED = booleanPreferencesKey("public_proxy_warned")
     val AUTO_PROXY_ON_LAUNCH = booleanPreferencesKey("auto_proxy_on_launch")
     val AUTO_PROXY_FAILOVER = booleanPreferencesKey("auto_proxy_failover")
-    val AUTO_DNS_VPN_ON_LAUNCH = booleanPreferencesKey("auto_dns_vpn_on_launch")
-    val PREFERRED_DOH_PROVIDER = stringPreferencesKey("preferred_doh_provider")
     val SEARCH_ENGINE = stringPreferencesKey("search_engine")
     val THEME_MODE = stringPreferencesKey("theme_style_mode")
     val TRACKERS_BLOCKED = longPreferencesKey("cumulative_trackers_blocked")
@@ -57,9 +54,6 @@ class VoltPreferences(private val context: Context) {
       val themeName = prefs[Keys.THEME_MODE] ?: AppThemeMode.CYBER_OBSIDIAN.name
       val theme =
         AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.CYBER_OBSIDIAN
-      val dohName = prefs[Keys.PREFERRED_DOH_PROVIDER] ?: DohProvider.CLOUDFLARE.name
-      val dohProvider =
-        DohProvider.entries.firstOrNull { it.name == dohName } ?: DohProvider.CLOUDFLARE
       val wgModeName = prefs[Keys.PREFERRED_WG_MODE] ?: WireGuardMode.WARP_FREE.name
       val wgMode =
         WireGuardMode.entries.firstOrNull { it.name == wgModeName } ?: WireGuardMode.WARP_FREE
@@ -90,8 +84,6 @@ class VoltPreferences(private val context: Context) {
         hasSeenPublicProxyWarning = prefs[Keys.PUBLIC_PROXY_WARNED] ?: false,
         autoProxyOnLaunchEnabled = prefs[Keys.AUTO_PROXY_ON_LAUNCH] ?: false,
         autoProxyFailoverEnabled = prefs[Keys.AUTO_PROXY_FAILOVER] ?: true,
-        autoDnsVpnOnLaunchEnabled = prefs[Keys.AUTO_DNS_VPN_ON_LAUNCH] ?: false,
-        preferredDohProvider = dohProvider,
         searchEngine = engine,
         themeMode = theme,
         cumulativeTrackersBlocked = prefs[Keys.TRACKERS_BLOCKED] ?: 0L,
@@ -188,14 +180,6 @@ class VoltPreferences(private val context: Context) {
     context.voltDataStore.edit { it[Keys.AUTO_PROXY_FAILOVER] = enabled }
   }
 
-  suspend fun setAutoDnsVpnOnLaunch(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.AUTO_DNS_VPN_ON_LAUNCH] = enabled }
-  }
-
-  suspend fun setPreferredDohProvider(provider: DohProvider) {
-    context.voltDataStore.edit { it[Keys.PREFERRED_DOH_PROVIDER] = provider.name }
-  }
-
   suspend fun setSearchEngine(engine: SearchEngine) {
     context.voltDataStore.edit { it[Keys.SEARCH_ENGINE] = engine.name }
   }
@@ -228,7 +212,6 @@ class VoltPreferences(private val context: Context) {
       if (prefs[Keys.STARTUP_ALL_OFF_MIGRATED] != true) {
         prefs[Keys.AUTO_WIREGUARD_ON_LAUNCH] = false
         prefs[Keys.AUTO_PROXY_ON_LAUNCH] = false
-        prefs[Keys.AUTO_DNS_VPN_ON_LAUNCH] = false
         prefs[Keys.STARTUP_ALL_OFF_MIGRATED] = true
       }
       if (prefs[Keys.UBLOCK_STARTUP_MIGRATED] != true) {

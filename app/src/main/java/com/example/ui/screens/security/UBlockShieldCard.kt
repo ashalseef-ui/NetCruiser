@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
@@ -74,6 +76,7 @@ internal fun UBlockShieldCard(
     ) {
       UBlockEngine.getStats()
     }
+  var showEngineDetails by rememberSaveable { mutableStateOf(false) }
   var showCustomEditor by rememberSaveable { mutableStateOf(false) }
   var customText by remember(settings.ublockCustomFilters) { mutableStateOf(settings.ublockCustomFilters) }
 
@@ -128,11 +131,11 @@ internal fun UBlockShieldCard(
           Text(
             text =
               when {
-                !settings.ublockEnabled -> "All filter engines turned off globally"
+                !settings.ublockEnabled -> "Ad & tracker blocking is turned off"
                 tab.isAdBlockPausedForSite && !tab.isSpeedDial ->
                   "Paused on $siteHost • ${settings.cumulativeTrackersBlocked} total blocked"
                 else ->
-                  "${settings.activeAdBlockSolutionsCount}/3 solutions active • ${stats.totalRules} rules"
+                  "Active (${stats.totalRules} rules • ${settings.activeAdBlockSolutionsCount}/3 engines)"
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -149,68 +152,81 @@ internal fun UBlockShieldCard(
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        RuleStatBadge(label = "${stats.networkRules} Network", modifier = Modifier.weight(1f))
-        RuleStatBadge(label = "${stats.cosmeticRules} Cosmetic", modifier = Modifier.weight(1f))
-        RuleStatBadge(label = "${stats.scriptletRules} Scriptlets", modifier = Modifier.weight(1f))
-      }
-
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        SolutionToggleCard(
-          solution = AdBlockSolution.UBLOCK_ORIGIN,
-          checked = settings.ublockOriginSolutionEnabled,
-          masterEnabled = settings.ublockEnabled,
-          activeRuleCount = stats.ublockOriginRules,
-          catalogRuleCount = stats.catalogUblockRules,
-          testTag = "solution_switch_ublock_origin",
-          onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.UBLOCK_ORIGIN, enabled) },
-        )
-        SolutionToggleCard(
-          solution = AdBlockSolution.GHOSTERY,
-          checked = settings.ghosterySolutionEnabled,
-          masterEnabled = settings.ublockEnabled,
-          activeRuleCount = stats.ghosteryRules,
-          catalogRuleCount = stats.catalogGhosteryRules,
-          testTag = "solution_switch_ghostery",
-          onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.GHOSTERY, enabled) },
-        )
-        SolutionToggleCard(
-          solution = AdBlockSolution.ADBLOCK,
-          checked = settings.adblockSolutionEnabled,
-          masterEnabled = settings.ublockEnabled,
-          activeRuleCount = stats.adblockRules,
-          catalogRuleCount = stats.catalogAdblockRules,
-          testTag = "solution_switch_adblock",
-          onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.ADBLOCK, enabled) },
-        )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text =
-            if (stats.customRules > 0) "My Filters (${stats.customRules} custom active)"
-            else "Browser-only shield • Separate from VPN/Proxy",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
+        TextButton(
+          onClick = { showEngineDetails = !showEngineDetails },
+          modifier = Modifier.testTag("ublock_engines_toggle"),
+        ) {
+          Icon(
+            imageVector = if (showEngineDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(if (showEngineDetails) "Hide Engines" else "Filter Engines (${settings.activeAdBlockSolutionsCount}/3)")
+        }
         TextButton(
           onClick = { showCustomEditor = !showCustomEditor },
           modifier = Modifier.testTag("ublock_custom_filters_toggle"),
         ) {
           Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(if (showCustomEditor) "Hide Rules" else "My Filters")
+          Text(
+            if (showCustomEditor) "Hide Rules"
+            else if (stats.customRules > 0) "My Filters (${stats.customRules})"
+            else "My Filters"
+          )
+        }
+      }
+
+      AnimatedVisibility(visible = showEngineDetails) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            RuleStatBadge(label = "${stats.networkRules} Network", modifier = Modifier.weight(1f))
+            RuleStatBadge(label = "${stats.cosmeticRules} Cosmetic", modifier = Modifier.weight(1f))
+            RuleStatBadge(label = "${stats.scriptletRules} Scriptlets", modifier = Modifier.weight(1f))
+          }
+
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SolutionToggleCard(
+              solution = AdBlockSolution.UBLOCK_ORIGIN,
+              checked = settings.ublockOriginSolutionEnabled,
+              masterEnabled = settings.ublockEnabled,
+              activeRuleCount = stats.ublockOriginRules,
+              catalogRuleCount = stats.catalogUblockRules,
+              testTag = "solution_switch_ublock_origin",
+              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.UBLOCK_ORIGIN, enabled) },
+            )
+            SolutionToggleCard(
+              solution = AdBlockSolution.GHOSTERY,
+              checked = settings.ghosterySolutionEnabled,
+              masterEnabled = settings.ublockEnabled,
+              activeRuleCount = stats.ghosteryRules,
+              catalogRuleCount = stats.catalogGhosteryRules,
+              testTag = "solution_switch_ghostery",
+              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.GHOSTERY, enabled) },
+            )
+            SolutionToggleCard(
+              solution = AdBlockSolution.ADBLOCK,
+              checked = settings.adblockSolutionEnabled,
+              masterEnabled = settings.ublockEnabled,
+              activeRuleCount = stats.adblockRules,
+              catalogRuleCount = stats.catalogAdblockRules,
+              testTag = "solution_switch_adblock",
+              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.ADBLOCK, enabled) },
+            )
+          }
         }
       }
 

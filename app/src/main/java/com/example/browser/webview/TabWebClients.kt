@@ -177,7 +177,7 @@ internal object TabWebClientFactory {
         if (!isMainFrame && !isSiteBypassed && settings.liteModeEnabled) {
           val (shouldBlockData, savedBytes) = VoltDataSaver.shouldBlockForDataSaver(uri, headers)
           if (shouldBlockData) {
-            val isImage = savedBytes == VoltDataSaver.ESTIMATED_IMAGE_BYTES
+            val isImage = VoltDataSaver.isImageRequest(uri, headers)
             runtime.mainScope.launch(Dispatchers.Main) {
               callbacks.onTrackerBlocked(tabId, savedBytes)
             }
@@ -252,6 +252,13 @@ internal object TabWebClientFactory {
           )?.let { script ->
             view?.evaluateJavascript(script, null)
           }
+        }
+
+        if (siteOverride?.jsEnabled != false &&
+          runtime.currentSettings.liteModeEnabled &&
+          !WebViewTabPool.isHostMediaCompatBypassed(resolvedUrl)
+        ) {
+          view?.evaluateJavascript(VoltDataSaver.liteMediaControlScript, null)
         }
 
         view?.evaluateJavascript(MediaSniffer.domSnifferScript, null)
@@ -544,6 +551,7 @@ internal object TabWebClientFactory {
     pageTitle: String,
   ): DetectedMediaItem? {
     if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return null
+    if (MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(url, referer)) return null
     val cleanPath = url.substringBefore('?').substringBefore('#').lowercase(Locale.US)
     val ext = cleanPath.substringAfterLast('.', "")
     if (ext in NON_VIDEO_EXTENSIONS) return null

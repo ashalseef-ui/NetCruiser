@@ -46,13 +46,10 @@ fun OmniboxDock(
   onNavigate: (String, SearchEngine?) -> Unit,
   onQueryChange: (String) -> Unit,
   onSelectSearchEngine: (SearchEngine) -> Unit,
-  onCycleSearchEngine: (Int) -> Unit,
   onBack: () -> Unit,
-  onForward: () -> Unit,
   onReloadOrStop: () -> Unit,
   onHardReload: () -> Unit,
   onHome: () -> Unit,
-  onNewPrivateTab: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
   onOpenVpnSheet: () -> Unit,
   onOpenMediaHub: () -> Unit,
@@ -174,11 +171,9 @@ fun OmniboxDock(
             onNavigate(raw, null)
           },
           onQueryChange = onQueryChange,
-          onCycleSearchEngine = onCycleSearchEngine,
           onReloadOrStop = onReloadOrStop,
           onHardReload = onHardReload,
           onOpenSecuritySheet = onOpenSecuritySheet,
-          onOpenTabs = onOpenTabs,
         )
 
         MediaStudioTriggerPill(
@@ -208,17 +203,11 @@ fun OmniboxDock(
           tab = tab,
           tabCount = tabCount,
           isVpnActive = isVpnActive,
-          haptics = haptics,
           onBack = onBack,
-          onForward = onForward,
           onHome = onHome,
-          onNewPrivateTab = onNewPrivateTab,
           onOpenTabs = onOpenTabs,
           onOpenVpnSheet = onOpenVpnSheet,
           onOpenMenu = onOpenMenu,
-          onTabSwipeDragXChange = { tabSwipeDragX = it },
-          onSwipeLeft = onSwipeLeft,
-          onSwipeRight = onSwipeRight,
         )
       }
     }

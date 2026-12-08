@@ -9,6 +9,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -120,84 +121,117 @@ internal class DownloadTransport(
     allowResume: Boolean,
     onProgressUpdate: suspend (File, Long, Long, Int) -> Unit,
   ) {
-    val existingBytes =
-      if (allowResume && initialTargetFile.exists()) initialTargetFile.length().coerceAtLeast(0L)
-      else 0L
-    val request = buildResumeRequest(url, referer, existingBytes)
-
-    okHttpClient.newCall(request).execute().use { response ->
-      if (!response.isSuccessful || response.body == null) {
-        throw IOException("Download failed (${response.code})")
-      }
-
-      val isResumed206 = existingBytes > 0L && response.code == 206
-      val (targetFile, resolvedFinalMime) =
-        if (isResumed206) {
-          initialTargetFile to DownloadFileNaming.resolveMimeType(initialTargetFile.name, initialMimeType)
+    var attempt = 0
+    var resetRangeAttempted = false
+    while (true) {
+      coroutineContext.ensureActive()
+      val existingBytes =
+        if ((allowResume || attempt > 0) && !resetRangeAttempted && initialTargetFile.exists()) {
+          initialTargetFile.length().coerceAtLeast(0L)
         } else {
-          resolveTargetFileAndMetadata(
-            id = id,
-            initialTargetFile = initialTargetFile,
-            initialMimeType = initialMimeType,
-            hadExplicitName = hadExplicitName,
-            responseDisposition = response.header("Content-Disposition"),
-            responseContentType = DownloadFileNaming.normalizeMimeType(response.header("Content-Type")),
-            finalRequestUrl = response.request.url.toString(),
-          )
+          0L
         }
+      val request = buildResumeRequest(url, referer, existingBytes)
 
-      val body = response.body!!
-      val baseOffset = if (isResumed206) existingBytes else 0L
-      val totalBytes =
-        if (isResumed206) {
-          parseContentRangeTotalBytes(
-            contentRange = response.header("Content-Range"),
-            existingBytes = existingBytes,
-            remainingLength = body.contentLength(),
-          )
-        } else {
-          body.contentLength()
-        }
-
-      var downloadedBytes = baseOffset
-      var lastReported = baseOffset
-      val buffer = ByteArray(16 * 1024)
-
-      body.byteStream().use { input ->
-        FileOutputStream(targetFile, isResumed206).use { output ->
-          while (true) {
-            coroutineContext.ensureActive()
-            val read = input.read(buffer)
-            if (read == -1) break
-            output.write(buffer, 0, read)
-            downloadedBytes += read
-            if (downloadedBytes - lastReported >= 65_536L) {
-              lastReported = downloadedBytes
-              repository.updateDownloadProgress(
-                id = id,
-                downloaded = downloadedBytes,
-                total = totalBytes,
-                status = DownloadStatus.DOWNLOADING,
-                localPath = targetFile.absolutePath,
-              )
-              onProgressUpdate(targetFile, downloadedBytes, totalBytes, 1)
+      try {
+        val outcome =
+          okHttpClient.newCall(request).execute().use { response ->
+            if (response.code == 416 && existingBytes > 0L && !resetRangeAttempted) {
+              runCatching { initialTargetFile.delete() }
+              resetRangeAttempted = true
+              return@use SingleStreamOutcome.RetryImmediate
             }
+            if (!response.isSuccessful || response.body == null) {
+              if (response.code in RETRYABLE_HTTP_CODES) {
+                throw RetryableDownloadException(response.code, "Transient server error (${response.code})")
+              }
+              throw IOException("Download failed (${response.code})")
+            }
+
+            val isResumed206 = existingBytes > 0L && response.code == 206
+            val (targetFile, resolvedFinalMime) =
+              if (isResumed206) {
+                initialTargetFile to DownloadFileNaming.resolveMimeType(initialTargetFile.name, initialMimeType)
+              } else {
+                resolveTargetFileAndMetadata(
+                  id = id,
+                  initialTargetFile = initialTargetFile,
+                  initialMimeType = initialMimeType,
+                  hadExplicitName = hadExplicitName,
+                  responseDisposition = response.header("Content-Disposition"),
+                  responseContentType = DownloadFileNaming.normalizeMimeType(response.header("Content-Type")),
+                  finalRequestUrl = response.request.url.toString(),
+                )
+              }
+
+            val body = response.body!!
+            val baseOffset = if (isResumed206) existingBytes else 0L
+            val totalBytes =
+              if (isResumed206) {
+                parseContentRangeTotalBytes(
+                  contentRange = response.header("Content-Range"),
+                  existingBytes = existingBytes,
+                  remainingLength = body.contentLength(),
+                )
+              } else {
+                body.contentLength()
+              }
+
+            var downloadedBytes = baseOffset
+            var lastReported = baseOffset
+            val buffer = ByteArray(16 * 1024)
+
+            body.byteStream().use { input ->
+              FileOutputStream(targetFile, isResumed206).use { output ->
+                while (true) {
+                  coroutineContext.ensureActive()
+                  val read = input.read(buffer)
+                  if (read == -1) break
+                  output.write(buffer, 0, read)
+                  downloadedBytes += read
+                  if (downloadedBytes - lastReported >= 65_536L) {
+                    lastReported = downloadedBytes
+                    repository.updateDownloadProgress(
+                      id = id,
+                      downloaded = downloadedBytes,
+                      total = totalBytes,
+                      status = DownloadStatus.DOWNLOADING,
+                      localPath = targetFile.absolutePath,
+                    )
+                    onProgressUpdate(targetFile, downloadedBytes, totalBytes, 1)
+                  }
+                }
+                output.flush()
+              }
+            }
+
+            if (downloadedBytes <= 0L) {
+              throw IOException("Empty download response")
+            }
+
+            finalizeCompletedFile(
+              id = id,
+              targetFile = targetFile,
+              resolvedFinalMime = resolvedFinalMime,
+              finalSizeBytes = if (totalBytes > 0L) totalBytes else downloadedBytes,
+            )
+            SingleStreamOutcome.Completed
           }
-          output.flush()
-        }
-      }
 
-      if (downloadedBytes <= 0L) {
-        throw IOException("Empty download response")
+        if (outcome == SingleStreamOutcome.Completed) return
+      } catch (cancel: CancellationException) {
+        throw cancel
+      } catch (io: IOException) {
+        if (attempt >= MAX_SINGLE_STREAM_RETRIES) throw io
+        attempt++
+        delay(SINGLE_STREAM_RETRY_BACKOFF_MS * attempt)
       }
-
-      finalizeCompletedFile(
-        id = id,
-        targetFile = targetFile,
-        resolvedFinalMime = resolvedFinalMime,
-        finalSizeBytes = if (totalBytes > 0L) totalBytes else downloadedBytes,
-      )
     }
+  }
+
+  private enum class SingleStreamOutcome {
+    Completed,
+    RetryImmediate,
   }
 
   private suspend fun resolveTargetFileAndMetadata(
@@ -284,7 +318,16 @@ internal class DownloadTransport(
     )
   }
 
+  internal class RetryableDownloadException(val httpCode: Int, message: String) : IOException(message)
+
   companion object {
+    private const val MAX_SINGLE_STREAM_RETRIES = 2
+    private const val SINGLE_STREAM_RETRY_BACKOFF_MS = 600L
+    private val RETRYABLE_HTTP_CODES = setOf(408, 429, 500, 502, 503, 504)
+
+    fun isRetryableFailure(err: Throwable): Boolean =
+      err is RetryableDownloadException || err is IOException || err.cause is IOException
+
     fun buildResumeRequest(url: String, referer: String?, existingBytes: Long): Request {
       val builder = MediaSniffer.buildBrowserRequestBuilder(url, referer)
       if (existingBytes > 0L) {

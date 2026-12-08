@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
  * - Ghostery (TrackerDB behavioral analytics, fingerprinting & Never-Consent CMP suppression)
  * - Adblock (EasyList display banners, native widgets, popunders & cosmetic element hiding)
  *
- * Strictly separate from Proxy, WireGuard VPN, and Encrypted DNS (DoH) tunneling.
+ * Strictly separate from Proxy and WireGuard VPN tunneling.
  */
 object UBlockEngine {
 

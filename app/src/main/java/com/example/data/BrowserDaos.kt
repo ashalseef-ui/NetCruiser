@@ -64,6 +64,9 @@ interface DownloadDao {
   @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
   suspend fun getById(id: Long): DownloadItemEntity?
 
+  @Query("SELECT * FROM downloads WHERE status IN ('DOWNLOADING', 'QUEUED')")
+  suspend fun getActiveDownloadsSnapshot(): List<DownloadItemEntity>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insert(item: DownloadItemEntity): Long
 

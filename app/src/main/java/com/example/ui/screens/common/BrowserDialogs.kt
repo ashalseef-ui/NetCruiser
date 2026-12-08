@@ -122,7 +122,7 @@ fun AddSpeedDialDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Pin to Workspace") },
+    title = { Text("Pin to Start Page") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
@@ -156,13 +156,15 @@ fun AddSpeedDialDialog(
   )
 }
 
-/** Confirmation dialog executing a full device-trace and tunnel wipe before exiting. */
+/** Confirmation dialog executing either a session trace wipe or an opt-in full data reset before exiting. */
 @Composable
 fun ExitConfirmDialog(
   isErasing: Boolean,
-  onConfirm: () -> Unit,
+  onConfirm: (eraseAllSavedData: Boolean) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  var eraseAllSavedData by remember { mutableStateOf(false) }
+
   AlertDialog(
     onDismissRequest = { if (!isErasing) onDismiss() },
     icon = {
@@ -172,14 +174,49 @@ fun ExitConfirmDialog(
         tint = MaterialTheme.colorScheme.error,
       )
     },
-    title = { Text("Exit & Erase Everything?") },
+    title = {
+      Text(if (eraseAllSavedData) "Erase Everything & Exit?" else "Exit & Erase Session?")
+    },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
           text =
-            "Closes all tabs, stops downloads, media playback, and proxy/VPN tunnels, and erases all browser caches, cookies, WebView storage, temporary files, and app data on this device.",
+            if (eraseAllSavedData) {
+              "Closes all tabs, stops downloads, playback, and tunnels, and permanently deletes ALL saved bookmarks, pinned sites, settings, VPN configs, site overrides, and in-app downloads."
+            } else {
+              "Closes all tabs, stops downloads, playback, and tunnels, and erases cookies, cache, and temporary WebView storage. Your saved bookmarks, pinned sites, settings, and completed downloads remain on your device."
+            },
           style = MaterialTheme.typography.bodyMedium,
         )
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Also delete saved data",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Bookmarks, pins, settings & in-app downloads",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = eraseAllSavedData,
+              enabled = !isErasing,
+              onCheckedChange = { eraseAllSavedData = it },
+              modifier = Modifier.testTag("exit_wipe_all_toggle"),
+            )
+          }
+        }
         if (isErasing) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -193,7 +230,7 @@ fun ExitConfirmDialog(
     },
     confirmButton = {
       Button(
-        onClick = onConfirm,
+        onClick = { onConfirm(eraseAllSavedData) },
         enabled = !isErasing,
         colors =
           ButtonDefaults.buttonColors(
@@ -202,7 +239,13 @@ fun ExitConfirmDialog(
           ),
         modifier = Modifier.testTag("confirm_exit_erase_button"),
       ) {
-        Text(if (isErasing) "Erasing..." else "Exit & Erase")
+        Text(
+          when {
+            isErasing -> "Erasing..."
+            eraseAllSavedData -> "Erase Everything"
+            else -> "Exit & Erase"
+          }
+        )
       }
     },
     dismissButton = {

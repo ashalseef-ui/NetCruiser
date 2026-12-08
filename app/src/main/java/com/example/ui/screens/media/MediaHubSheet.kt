@@ -62,9 +62,6 @@ fun MediaHubSheet(
   detectedMedia: List<DetectedMediaItem>,
   isScanningMedia: Boolean,
   downloads: List<DownloadItemEntity>,
-  currentHost: String = "",
-  isSiteBypassEnabled: Boolean = false,
-  onToggleSiteBypass: () -> Unit = {},
   onRescanPage: () -> Unit,
   onResolvePlaylistUrl: (String) -> Unit,
   onRequerySizes: () -> Unit,
@@ -84,6 +81,7 @@ fun MediaHubSheet(
   onShareDownload: (DownloadItemEntity) -> Unit,
   onDeleteDownload: (DownloadItemEntity) -> Unit,
   onPlayLocalUri: (Uri, String, Boolean) -> Unit,
+  onPlayLocalQueue: (List<Triple<Uri, String, Boolean>>) -> Unit = {},
   onLongPressDetectedMedia: (DetectedMediaItem) -> Unit = {},
   onCopyUrlToast: () -> Unit,
   onDismiss: () -> Unit,
@@ -94,7 +92,6 @@ fun MediaHubSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var selectedTab by remember { mutableIntStateOf(0) }
   var directUrlInput by remember { mutableStateOf("") }
-  var playlistInput by remember { mutableStateOf("") }
   var pendingSaveAsItem by remember { mutableStateOf<DownloadItemEntity?>(null) }
 
   var hasNotificationPermission by remember {
@@ -129,6 +126,19 @@ fun MediaHubSheet(
       }
     }
 
+  val multiVideoPicker =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        val entries =
+          uris.mapIndexed { idx, uri ->
+            Triple(uri, queryDisplayName(context, uri) ?: "Video ${idx + 1}", true)
+          }
+        onPlayLocalQueue(entries)
+      }
+    }
+
   val audioDocumentPicker =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.OpenDocument()
@@ -137,6 +147,21 @@ fun MediaHubSheet(
         val name = queryDisplayName(context, uri) ?: "Local Media"
         val mime = context.contentResolver.getType(uri).orEmpty()
         onPlayLocalUri(uri, name, mime.startsWith("video/"))
+      }
+    }
+
+  val multiDocumentPicker =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        val entries =
+          uris.mapIndexed { idx, uri ->
+            val name = queryDisplayName(context, uri) ?: "Media ${idx + 1}"
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            Triple(uri, name, !mime.startsWith("audio/"))
+          }
+        onPlayLocalQueue(entries)
       }
     }
 
@@ -160,7 +185,7 @@ fun MediaHubSheet(
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
-            text = "Stream sniffer (> 1 MB) • Media3 Cinema & Downloads",
+            text = "Page videos, downloads & cinema player",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -240,7 +265,7 @@ fun MediaHubSheet(
           listOf(
             "Sniffer (${detectedMedia.size})",
             "Downloads (${downloads.size})",
-            "Player / URL",
+            "URL & Local",
           ).forEachIndexed { idx, label ->
             val selected = selectedTab == idx
             Surface(
@@ -275,12 +300,6 @@ fun MediaHubSheet(
       when (selectedTab) {
         0 -> {
           MediaHubSnifferTab(
-            playlistInput = playlistInput,
-            onPlaylistInputChange = { playlistInput = it },
-            onResolvePlaylistUrl = onResolvePlaylistUrl,
-            currentHost = currentHost,
-            isSiteBypassEnabled = isSiteBypassEnabled,
-            onToggleSiteBypass = onToggleSiteBypass,
             isScanningMedia = isScanningMedia,
             detectedMedia = detectedMedia,
             clipboard = clipboard,
@@ -324,6 +343,10 @@ fun MediaHubSheet(
             directUrlInput = directUrlInput,
             onDirectUrlChange = { directUrlInput = it },
             onStreamDirectUrl = onStreamDirectUrl,
+            onResolvePlaylistUrl = { url ->
+              onResolvePlaylistUrl(url)
+              selectedTab = 0
+            },
             onDownloadDirectUrl = { url ->
               onDownloadDirectUrl(url)
               selectedTab = 1
@@ -334,7 +357,13 @@ fun MediaHubSheet(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
               )
             },
+            onPickMultipleVideos = {
+              multiVideoPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+              )
+            },
             onPickAudioOrMedia = { audioDocumentPicker.launch(arrayOf("audio/*", "video/*")) },
+            onPickMultipleFiles = { multiDocumentPicker.launch(arrayOf("audio/*", "video/*")) },
           )
         }
       }

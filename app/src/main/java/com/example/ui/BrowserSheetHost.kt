@@ -9,7 +9,6 @@ import com.example.data.BrowserTabState
 import com.example.data.DownloadItemEntity
 import com.example.data.WebContextMenuTarget
 import com.example.ui.components.OmniboxDock
-import com.example.ui.components.extractHost
 import com.example.ui.screens.common.AddSpeedDialDialog
 import com.example.ui.screens.common.ExitConfirmDialog
 import com.example.ui.screens.common.WebContextMenuSheet
@@ -42,13 +41,10 @@ internal fun BrowserOmniboxHost(
     onNavigate = viewModel::navigate,
     onQueryChange = viewModel::onOmniboxQueryChanged,
     onSelectSearchEngine = viewModel::setSearchEngine,
-    onCycleSearchEngine = viewModel::cycleSearchEngine,
     onBack = { viewModel.goBack() },
-    onForward = viewModel::goForward,
     onReloadOrStop = viewModel::reloadOrStop,
     onHardReload = viewModel::hardReloadActiveTab,
     onHome = viewModel::goHome,
-    onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
     onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
     onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
     onOpenMediaHub = { viewModel.openSheet(BrowserSheet.MEDIA_HUB) },
@@ -77,6 +73,7 @@ internal fun BrowserSheetHost(
   isBrowserFullscreen: Boolean,
   sessionDataUsedBytes: Long,
   vpnState: VpnTunnelState,
+  hasSystemAutofill: Boolean,
   isErasingOnExit: Boolean,
   onSetErasingOnExit: (Boolean) -> Unit,
   runWithVpnConsent: (() -> Unit) -> Unit,
@@ -89,9 +86,6 @@ internal fun BrowserSheetHost(
         detectedMedia = activeTab.detectedMedia,
         isScanningMedia = activeTab.isScanningMedia,
         downloads = downloads,
-        currentHost = if (activeTab.isSpeedDial) "" else extractHost(activeTab.url),
-        isSiteBypassEnabled = activeTab.isMediaCompatBypassEnabled,
-        onToggleSiteBypass = viewModel::toggleCurrentSiteMediaCompatBypass,
         onRescanPage = viewModel::rescanActivePageMedia,
         onResolvePlaylistUrl = viewModel::resolveMediaOrPlaylistUrl,
         onRequerySizes = viewModel::requeryAllMediaSizes,
@@ -113,6 +107,7 @@ internal fun BrowserSheetHost(
         onShareDownload = viewModel::shareDownload,
         onDeleteDownload = viewModel::deleteDownload,
         onPlayLocalUri = viewModel::playLocalMediaUri,
+        onPlayLocalQueue = viewModel::playLocalMediaQueue,
         onLongPressDetectedMedia = { item ->
           viewModel.showContextMenu(
             WebContextMenuTarget(
@@ -137,7 +132,6 @@ internal fun BrowserSheetHost(
         onToggleUBlock = viewModel::toggleUBlockEnabled,
         onToggleAdBlockSolution = viewModel::toggleAdBlockSolution,
         onSaveCustomFilters = viewModel::saveUBlockCustomFilters,
-        onToggleLiteMode = viewModel::toggleLiteMode,
         onToggleHttpsOnly = viewModel::toggleHttpsOnly,
         onToggleDarkWeb = viewModel::toggleDarkWeb,
         onToggleSiteAdBlockPause = viewModel::toggleCurrentSiteAdBlockPause,
@@ -156,13 +150,16 @@ internal fun BrowserSheetHost(
         activeTab = activeTab,
         isBookmarked = isBookmarked,
         isBrowserFullscreen = isBrowserFullscreen,
-        sessionDataUsedBytes = sessionDataUsedBytes,
         settings = settings,
         bookmarks = bookmarks,
+        hasSystemAutofill = hasSystemAutofill,
+        onForward = viewModel::goForward,
+        onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
         onToggleBookmark = viewModel::toggleBookmark,
         onSharePage = viewModel::shareCurrentPage,
         onOpenFindInPage = { viewModel.toggleFindInPage(true) },
         onToggleDesktopMode = viewModel::toggleDesktopMode,
+        onToggleSiteDesktop = viewModel::toggleCurrentSiteDesktop,
         onToggleBrowserFullscreen = { viewModel.toggleBrowserFullscreen() },
         onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
         onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
@@ -171,6 +168,8 @@ internal fun BrowserSheetHost(
         onToggleLiteMode = viewModel::toggleLiteMode,
         onSelectSearchEngine = viewModel::setSearchEngine,
         onSelectThemeMode = viewModel::setThemeMode,
+        onTriggerAutofill = viewModel::triggerSocialAutofill,
+        onOpenAutofillSettings = viewModel::openDeviceAutofillSettings,
         onDismiss = viewModel::closeSheet,
       )
     }
@@ -202,24 +201,10 @@ internal fun BrowserSheetHost(
         onDisconnectRelay = viewModel::disconnectRelay,
         onToggleAutoProxyFailover = viewModel::toggleAutoProxyFailover,
         onToggleAutoProxyOnLaunch = viewModel::toggleAutoProxyOnLaunch,
-        onToggleAutoDnsVpnOnLaunch = { enable ->
-          viewModel.toggleAutoDnsVpnOnLaunch(enable)
-          if (enable && !vpnState.isDnsVpnActive && !vpnState.isWireGuardActive) {
-            runWithVpnConsent { viewModel.startDnsVpnService() }
-          }
-        },
         onConfirmPublicProxyWarning = viewModel::markPublicProxyWarned,
         onSelectProtocolFilter = viewModel::setProxyProtocolFilter,
         onSelectCountryFilter = viewModel::setProxyCountryFilter,
         onConnectCustomProxy = viewModel::connectCustomProxy,
-        onToggleDnsVpn = { enable ->
-          if (enable) {
-            runWithVpnConsent { viewModel.startDnsVpnService() }
-          } else {
-            viewModel.stopDnsVpn()
-          }
-        },
-        onSelectDohProvider = viewModel::selectDohProvider,
         onDismiss = viewModel::closeSheet,
       )
     }
@@ -227,10 +212,10 @@ internal fun BrowserSheetHost(
     BrowserSheet.EXIT_CONFIRM -> {
       ExitConfirmDialog(
         isErasing = isErasingOnExit,
-        onConfirm = {
+        onConfirm = { eraseAllSavedData ->
           if (!isErasingOnExit) {
             onSetErasingOnExit(true)
-            viewModel.exitAndEraseAllData {
+            viewModel.exitAndEraseAllData(eraseAllSavedData = eraseAllSavedData) {
               onSetErasingOnExit(false)
               (context as? Activity)?.finishAndRemoveTask()
             }
@@ -263,7 +248,7 @@ internal fun BrowserSheetHost(
       onShareUrl = viewModel::shareUrl,
       onDeleteBookmark = { id ->
         viewModel.deleteBookmark(id)
-        viewModel.showMessage("Removed from Workspace")
+        viewModel.showMessage("Removed from Pinned Sites")
       },
       onCopiedToast = { msg -> viewModel.showMessage(msg) },
       onDismiss = viewModel::dismissContextMenu,

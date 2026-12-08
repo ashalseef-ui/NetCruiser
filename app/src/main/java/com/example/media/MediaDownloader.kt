@@ -154,7 +154,7 @@ class MediaDownloader(
     }
 
     activeJobs.remove(item.id)?.cancel()
-    val resolvedPartial = partialFile!!
+    val resolvedPartial = partialFile
     scope.launch(Dispatchers.IO) {
       val savedBytes =
         SegmentedDownloader.readSavedProgressBytes(resolvedPartial)
@@ -176,6 +176,70 @@ class MediaDownloader(
         hadExplicitName = true,
         referer = referer,
         resumePartial = true,
+      )
+    }
+  }
+
+  /**
+   * Reconciles orphaned `DOWNLOADING`/`QUEUED` records left behind if the OS killed the app process,
+   * re-enqueuing resumable HTTP transfers or finalizing expired data URLs cleanly.
+   */
+  suspend fun recoverInterruptedDownloads() {
+    val orphaned = repository.getActiveDownloadsSnapshot()
+    if (orphaned.isEmpty()) return
+
+    orphaned.forEach { item ->
+      if (activeJobs.containsKey(item.id)) return@forEach
+      val hasActiveWorker =
+        runCatching {
+          WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(MediaDownloadWorker.uniqueWorkName(item.id))
+            .get()
+            .any { !it.state.isFinished }
+        }.getOrDefault(false)
+      if (hasActiveWorker) return@forEach
+
+      val targetFile =
+        item.localPath.takeIf { it.isNotBlank() }?.let(::File)
+          ?: DownloadFileNaming.uniqueTargetFile(resolveDownloadDirectory(), item.fileName)
+
+      if (item.url.startsWith("data:", ignoreCase = true)) {
+        repository.updateDownloadProgress(
+          id = item.id,
+          downloaded = 0L,
+          total = item.totalBytes,
+          status = DownloadStatus.FAILED,
+          localPath = targetFile.absolutePath,
+        )
+        return@forEach
+      }
+
+      val lowerUrl = item.url.lowercase(Locale.US)
+      val cleanMime = DownloadFileNaming.normalizeMimeType(item.mimeType)
+      val isHls = lowerUrl.contains(".m3u8") || cleanMime.equals("application/x-mpegurl", true)
+      val isDash = lowerUrl.contains(".mpd") || cleanMime.equals("application/dash+xml", true)
+      val isAdaptive = isHls || isDash
+      val savedBytes =
+        SegmentedDownloader.readSavedProgressBytes(targetFile)
+          ?: if (targetFile.exists()) targetFile.length().coerceAtLeast(0L) else 0L
+
+      repository.updateDownloadProgress(
+        id = item.id,
+        downloaded = savedBytes,
+        total = item.totalBytes,
+        status = DownloadStatus.QUEUED,
+        localPath = targetFile.absolutePath,
+      )
+      scheduleDownloadExecution(
+        id = item.id,
+        trimmedUrl = item.url.trim(),
+        isAdaptiveStream = isAdaptive,
+        isHls = isHls,
+        targetFile = targetFile,
+        resolvedMime = DownloadFileNaming.resolveMimeType(item.fileName, item.mimeType),
+        hadExplicitName = true,
+        referer = null,
+        resumePartial = savedBytes > 0L && !isAdaptive,
       )
     }
   }

@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -14,7 +15,7 @@ import com.example.media.MediaDownloader
 import com.example.media.MediaPlaybackManager
 import java.io.File
 
-/** Handles Media3 internal playback, external player chooser intents, and URL sharing. */
+/** Handles Media3 internal playback, external media queues, external player chooser intents, and URL sharing. */
 internal class MediaPlaybackActions(
   private val app: Application,
   private val mediaManager: MediaPlaybackManager,
@@ -52,6 +53,12 @@ internal class MediaPlaybackActions(
         mimeType = resolvedMime,
         sourcePageUrl = pageUrl,
       )
+    mediaManager.playMedia(item)
+  }
+
+  fun playExternalMediaItem(item: DetectedMediaItem) {
+    onClearContextMenu()
+    onCloseSheet()
     mediaManager.playMedia(item)
   }
 
@@ -112,6 +119,25 @@ internal class MediaPlaybackActions(
     mediaManager.playMedia(item)
   }
 
+  fun playLocalMediaQueue(entries: List<Triple<Uri, String, Boolean>>) {
+    if (entries.isEmpty()) return
+    onCloseSheet()
+    val queue =
+      entries.map { (uri, title, isVideo) ->
+        DetectedMediaItem(
+          url = uri.toString(),
+          title = title,
+          kind = if (isVideo) MediaKind.VIDEO else MediaKind.AUDIO,
+          mimeType = if (isVideo) "video/*" else "audio/*",
+          sourcePageUrl = "Device Storage",
+        )
+      }
+    mediaManager.playQueue(queue, 0)
+    if (queue.size > 1) {
+      onShowMessage("Playing ${queue.size} queued external media files")
+    }
+  }
+
   fun playDownloadedFile(download: DownloadItemEntity) {
     val file = File(download.localPath)
     if (!file.exists()) {
@@ -132,7 +158,10 @@ internal class MediaPlaybackActions(
   }
 
   fun openInExternalPlayer(item: DetectedMediaItem) {
-    if (mediaManager.uiState.value.isPlaying) {
+    val currentMediaState = mediaManager.uiState.value
+    val isSameAsActive = currentMediaState.activeMedia?.url == item.url
+    val startPositionMs = if (isSameAsActive) currentMediaState.positionMs else 0L
+    if (currentMediaState.isPlaying) {
       mediaManager.togglePlayPause()
     }
     val rawUrl = item.url.trim()
@@ -154,14 +183,21 @@ internal class MediaPlaybackActions(
 
     val mime =
       when {
-        item.kind == MediaKind.AUDIO -> "audio/*"
+        item.kind == MediaKind.AUDIO ->
+          item.mimeType.takeIf { it.startsWith("audio/") } ?: "audio/*"
         item.kind == MediaKind.STREAM_HLS -> "application/x-mpegURL"
         item.kind == MediaKind.STREAM_DASH -> "application/dash+xml"
         item.mimeType.isNotBlank() && item.mimeType != "application/octet-stream" -> item.mimeType
         else -> "video/*"
       }
 
-    launchExternalPlayerIntent(targetUri, mime, item.title, grantRead)
+    launchExternalPlayerIntent(
+      uri = targetUri,
+      mimeType = mime,
+      title = item.title,
+      grantReadPermission = grantRead,
+      startPositionMs = startPositionMs,
+    )
   }
 
   fun openDownloadInExternalPlayer(download: DownloadItemEntity) {
@@ -194,8 +230,12 @@ internal class MediaPlaybackActions(
 
   fun openDirectUrlInExternalPlayer(rawUrl: String) {
     val trimmed = rawUrl.trim()
-    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-      onShowMessage("Enter a valid http:// or https:// media link")
+    val validScheme =
+      trimmed.startsWith("http://", true) ||
+        trimmed.startsWith("https://", true) ||
+        trimmed.startsWith("content://", true)
+    if (!validScheme) {
+      onShowMessage("Enter a valid http://, https://, or content:// media link")
       return
     }
     val item =
@@ -215,17 +255,32 @@ internal class MediaPlaybackActions(
     mimeType: String,
     title: String,
     grantReadPermission: Boolean,
+    startPositionMs: Long = 0L,
   ) {
     val primaryIntent =
       Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mimeType)
-        if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        putExtra("title", title)
+        if (startPositionMs > 0L) {
+          putExtra("position", startPositionMs.toInt())
+        }
+        if (grantReadPermission) {
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          clipData = ClipData.newRawUri(title, uri)
+        }
       }
     val fallbackMime = if (mimeType.startsWith("audio/")) "audio/*" else "video/*"
     val fallbackIntent =
       Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, fallbackMime)
-        if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        putExtra("title", title)
+        if (startPositionMs > 0L) {
+          putExtra("position", startPositionMs.toInt())
+        }
+        if (grantReadPermission) {
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          clipData = ClipData.newRawUri(title, uri)
+        }
       }
 
     val pm = app.packageManager
@@ -240,7 +295,10 @@ internal class MediaPlaybackActions(
       val chooser =
         Intent.createChooser(resolvedIntent, "Play \"$title\" with").apply {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          if (grantReadPermission) {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newRawUri(title, uri)
+          }
         }
       app.startActivity(chooser)
     } catch (_: ActivityNotFoundException) {

@@ -351,7 +351,7 @@ fun WebContextMenuSheet(
         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
         ContextMenuActionRow(
           icon = Icons.Default.DeleteOutline,
-          title = "Remove from Workspace",
+          title = "Remove from Pinned Sites",
           accentColor = MaterialTheme.colorScheme.error,
           onClick = {
             onDeleteBookmark(target.bookmarkId)

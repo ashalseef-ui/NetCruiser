@@ -31,7 +31,7 @@ object DeviceTraceCleaner {
     }
   }
 
-  fun wipeFileSystemTraces(context: Context) {
+  fun wipeFileSystemTraces(context: Context, preserveSavedDownloads: Boolean = false) {
     // 1. Dismiss any active/completed download or VPN notifications
     runCatching {
       context.getSystemService(NotificationManager::class.java)?.cancelAll()
@@ -42,12 +42,16 @@ object DeviceTraceCleaner {
     deleteDirectoryContents(context.codeCacheDir)
     deleteDirectoryContents(context.noBackupFilesDir)
 
-    // 3. External caches & app-sandbox downloaded/staged files
+    // 3. External caches & (when full wipe) app-sandbox downloaded/staged files
     context.externalCacheDirs.forEach { deleteDirectoryContents(it) }
-    context.getExternalFilesDirs(null).forEach { deleteDirectoryContents(it) }
+    if (!preserveSavedDownloads) {
+      context.getExternalFilesDirs(null).forEach { deleteDirectoryContents(it) }
+    }
 
-    // 4. Internal filesDir (preserve DataStore dir structure after VoltPreferences.clearAll() resets keys)
-    deleteDirectoryContents(context.filesDir, excludedNames = setOf("datastore"))
+    // 4. Internal filesDir (preserve DataStore dir and optionally downloaded files on session-only exit)
+    val preservedInternalDirs =
+      if (preserveSavedDownloads) setOf("datastore", "downloads") else setOf("datastore")
+    deleteDirectoryContents(context.filesDir, excludedNames = preservedInternalDirs)
 
     // 5. Chromium / WebView internal directories & leftover shared_prefs XMLs
     val appDataDir: File? = context.dataDir

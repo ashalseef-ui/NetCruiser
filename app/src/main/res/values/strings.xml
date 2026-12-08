@@ -12,7 +12,7 @@
     <string name="cd_menu">Command menu</string>
     <string name="cd_media_detected">Open Media Studio</string>
     <string name="cd_security_shield">Connection security and privacy controls</string>
-    <string name="cd_vpn_status">Network tunnel, proxy, and DNS controls</string>
+    <string name="cd_vpn_status">WireGuard tunnel and proxy controls</string>
     <string name="cd_pip">Picture in Picture</string>
     <string name="cd_play_pause">Play or pause</string>
     <string name="cd_seek_back">Rewind 10 seconds</string>
@@ -20,8 +20,8 @@
     <string name="cd_download_media">Download media</string>
     <string name="cd_close_player">Close player</string>
     <string name="cd_background_audio">Minimize to background audio bar</string>
-    <string name="cd_exit">Exit and erase all data</string>
-    <string name="cd_search_engine_selector">Active search engine %1$s. Tap to choose or swipe to switch.</string>
+    <string name="cd_exit">Exit and erase session</string>
+    <string name="cd_search_engine_selector">Active search engine %1$s. Tap to choose.</string>
     <string name="cd_omnibox_go">Search or go to address</string>
     <string name="cd_gesture_back">Swipe back gesture</string>
     <string name="cd_gesture_forward">Swipe forward gesture</string>

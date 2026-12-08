@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -42,16 +41,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BookmarkEntity
 import com.example.ui.components.extractHost
-import com.example.ui.components.formatCompactDataCounter
 import com.example.ui.theme.LocalVoltColors
 import kotlin.math.abs
 
-/** Top NetCruiser workspace header with session telemetry badge, Private tab shortcut, and Exit button. */
+/** Top NetCruiser workspace header with Private tab shortcut and Exit button. */
 @Composable
 internal fun SpeedDialTopHeader(
   isIncognito: Boolean,
-  sessionDataUsedBytes: Long,
-  onOpenSecuritySheet: () -> Unit,
   onNewPrivateTab: () -> Unit,
   onRequestExit: () -> Unit,
 ) {
@@ -64,6 +60,7 @@ internal fun SpeedDialTopHeader(
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.weight(1f),
     ) {
       Surface(
         shape = RoundedCornerShape(12.dp),
@@ -85,15 +82,17 @@ internal fun SpeedDialTopHeader(
           text = if (isIncognito) "NetCruiser Private" else "NetCruiser",
           style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onBackground,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text =
-            if (isIncognito) "Ephemeral private session"
-            else "Zero-trace architecture",
+          text = if (isIncognito) "Ephemeral private session" else "Private, fast & ad-free",
           style = MaterialTheme.typography.labelSmall,
           color =
             if (isIncognito) voltColors.incognitoAccent
             else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -102,35 +101,6 @@ internal fun SpeedDialTopHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Surface(
-        shape = RoundedCornerShape(100.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
-        modifier =
-          Modifier.minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(100.dp))
-            .clickable(onClick = onOpenSecuritySheet)
-            .testTag("home_telemetry_chip"),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Default.DataUsage,
-            contentDescription = null,
-            tint = voltColors.brandAccent,
-            modifier = Modifier.size(14.dp),
-          )
-          Text(
-            text = formatCompactDataCounter(sessionDataUsedBytes),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-      }
-
       if (!isIncognito) {
         Surface(
           shape = RoundedCornerShape(100.dp),
@@ -143,7 +113,7 @@ internal fun SpeedDialTopHeader(
               .testTag("home_new_private_tab_button"),
         ) {
           Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
@@ -167,7 +137,7 @@ internal fun SpeedDialTopHeader(
             .testTag("home_exit_button"),
       ) {
         Box(
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+          modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -201,7 +171,7 @@ internal fun SpeedDialPinnedSection(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = "PINNED WORKSPACE",
+        text = "PINNED SITES",
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -241,12 +211,24 @@ internal fun SpeedDialPinnedSection(
         border = BorderStroke(1.dp, voltColors.cardBorder),
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Text(
-          text = "Your workspace is clean. Tap Pin Site or enter any address above.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(18.dp),
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Explore,
+            contentDescription = null,
+            tint = voltColors.brandAccent,
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = "Pin your favorite sites for one-tap access, or enter a web address in the bar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+          )
+        }
       }
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

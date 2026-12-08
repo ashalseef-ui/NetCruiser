@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,14 +52,21 @@ internal fun LibraryQuickCommandGrid(
   isBookmarked: Boolean,
   isBrowserFullscreen: Boolean,
   settings: BrowserSettings,
+  onForward: () -> Unit,
+  onNewPrivateTab: () -> Unit,
   onToggleBookmark: () -> Unit,
   onSharePage: () -> Unit,
   onOpenFindInPage: () -> Unit,
   onToggleDesktopMode: (Boolean) -> Unit,
+  onToggleSiteDesktop: () -> Unit,
   onToggleBrowserFullscreen: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val isDesktopActive =
+    if (activeTab.isSpeedDial) settings.desktopModeEnabled
+    else (activeTab.siteDesktopOverride ?: settings.desktopModeEnabled)
+
   Column(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -68,7 +77,7 @@ internal fun LibraryQuickCommandGrid(
     ) {
       CommandGridTile(
         icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-        label = if (isBookmarked) "Bookmarked" else "Bookmark",
+        label = if (isBookmarked) "Saved" else "Bookmark",
         enabled = !activeTab.isSpeedDial,
         isActive = isBookmarked,
         onClick = {
@@ -88,12 +97,26 @@ internal fun LibraryQuickCommandGrid(
         modifier = Modifier.weight(1f),
       )
       CommandGridTile(
+        icon = Icons.AutoMirrored.Filled.ArrowForward,
+        label = "Forward",
+        enabled = activeTab.canGoForward || (activeTab.isSpeedDial && activeTab.url.isNotBlank()),
+        onClick = {
+          onDismiss()
+          onForward()
+        },
+        modifier = Modifier.weight(1f).testTag("menu_forward_button"),
+      )
+      CommandGridTile(
         icon = Icons.Default.DesktopWindows,
         label = "Desktop",
         enabled = true,
-        isActive = settings.desktopModeEnabled,
+        isActive = isDesktopActive,
         onClick = {
-          onToggleDesktopMode(!settings.desktopModeEnabled)
+          if (activeTab.isSpeedDial) {
+            onToggleDesktopMode(!settings.desktopModeEnabled)
+          } else {
+            onToggleSiteDesktop()
+          }
           onDismiss()
         },
         modifier = Modifier.weight(1f).testTag("menu_desktop_mode_button"),
@@ -125,8 +148,18 @@ internal fun LibraryQuickCommandGrid(
         modifier = Modifier.weight(1f),
       )
       CommandGridTile(
+        icon = Icons.Outlined.VisibilityOff,
+        label = "Private",
+        enabled = true,
+        onClick = {
+          onDismiss()
+          onNewPrivateTab()
+        },
+        modifier = Modifier.weight(1f).testTag("menu_new_private_tab_button"),
+      )
+      CommandGridTile(
         icon = Icons.Default.Shield,
-        label = "Privacy",
+        label = "Shield",
         enabled = true,
         onClick = {
           onDismiss()
@@ -244,10 +277,10 @@ private fun CommandGridTile(
         color = if (isActive) activeTint.copy(alpha = 0.55f) else voltColors.cardBorder,
       ),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Column(
+      modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       Icon(
         imageVector = icon,
@@ -258,11 +291,11 @@ private fun CommandGridTile(
             isActive -> activeTint
             else -> MaterialTheme.colorScheme.onSurface
           },
-        modifier = Modifier.size(18.dp),
+        modifier = Modifier.size(19.dp),
       )
       Text(
         text = label,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
         color =
           if (enabled) MaterialTheme.colorScheme.onSurface
           else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),

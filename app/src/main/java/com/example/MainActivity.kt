@@ -129,7 +129,26 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleIncomingIntent(intent: Intent?) {
-    if (intent?.action == Intent.ACTION_VIEW) {
+    if (intent == null) return
+    val externalMedia =
+      com.example.media.ExternalMediaSupport.classifyExternalIntentMedia(
+        intent = intent,
+        resolveMimeType = { uri -> contentResolver.getType(uri) },
+        resolveDisplayName = { uri ->
+          com.example.media.ExternalMediaSupport.queryDisplayNameFromResolver(contentResolver, uri)
+        },
+      )
+    if (externalMedia != null) {
+      val uri = intent.data
+      if (uri != null && (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+        runCatching {
+          contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      }
+      viewModel.playExternalMediaItem(externalMedia)
+      return
+    }
+    if (intent.action == Intent.ACTION_VIEW) {
       val url = intent.dataString
       if (!url.isNullOrBlank()) {
         viewModel.newTab(isIncognito = false, initialUrl = url)

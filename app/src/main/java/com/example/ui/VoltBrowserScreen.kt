@@ -63,7 +63,6 @@ import com.example.ui.components.EdgeGestureOverlay
 import com.example.ui.screens.home.SpeedDialHome
 import com.example.ui.screens.media.MediaPlayerOverlay
 import com.example.ui.screens.media.MiniMediaPlayerBar
-import com.example.ui.screens.social.SocialSidebarOverlay
 import com.example.ui.screens.tabs.TabSwitcherOverlay
 import com.example.ui.theme.LocalVoltColors
 
@@ -97,8 +96,6 @@ fun VoltBrowserScreen(
   val mediaController by viewModel.mediaManager.controllerFlow.collectAsStateWithLifecycle()
   val vpnState by viewModel.vpnState.collectAsStateWithLifecycle()
   val sessionDataUsedBytes by viewModel.sessionDataUsedBytes.collectAsStateWithLifecycle()
-  val socialSidebarOpen by viewModel.socialSidebarOpen.collectAsStateWithLifecycle()
-  val socialApps by viewModel.socialApps.collectAsStateWithLifecycle()
   val hasSystemAutofill by viewModel.hasSystemAutofill.collectAsStateWithLifecycle()
   val pendingSitePermissionPrompt by viewModel.pendingSitePermissionPrompt.collectAsStateWithLifecycle()
   val pendingRuntimePermissions by viewModel.pendingRuntimePermissionRequest.collectAsStateWithLifecycle()
@@ -193,7 +190,6 @@ fun VoltBrowserScreen(
         fullscreenCustomView != null ||
         isBrowserFullscreen ||
         (mediaState.isVisible && !mediaState.isMinimized) ||
-        socialSidebarOpen ||
         activeSheet != BrowserSheet.NONE ||
         findInPageVisible ||
         !activeTab.isSpeedDial
@@ -203,7 +199,6 @@ fun VoltBrowserScreen(
       fullscreenCustomView != null -> viewModel.exitHtmlFullscreen()
       isBrowserFullscreen -> viewModel.toggleBrowserFullscreen(false)
       mediaState.isVisible && !mediaState.isMinimized -> viewModel.mediaManager.minimizeToMiniPlayer()
-      socialSidebarOpen -> viewModel.closeSocialSidebar()
       activeSheet != BrowserSheet.NONE -> viewModel.closeSheet()
       findInPageVisible -> viewModel.toggleFindInPage(false)
       else -> viewModel.goBack()
@@ -249,6 +244,7 @@ fun VoltBrowserScreen(
                 state = mediaState,
                 onExpand = viewModel.mediaManager::expandFromMiniPlayer,
                 onTogglePlayPause = viewModel.mediaManager::togglePlayPause,
+                onNextTrack = viewModel.mediaManager::nextTrack,
                 onClose = viewModel.mediaManager::closePlayer,
               )
             }
@@ -328,7 +324,6 @@ fun VoltBrowserScreen(
               SpeedDialHome(
                 isIncognito = activeTab.isIncognito,
                 settings = settings,
-                sessionDataUsedBytes = sessionDataUsedBytes,
                 isVpnActive = vpnState.isAnyProtectionActive,
                 speedDialItems = speedDialItems,
                 onOpenUrl = { url -> viewModel.navigate(url, null) },
@@ -396,20 +391,6 @@ fun VoltBrowserScreen(
               }
             }
 
-            if (!isInPipMode) {
-              SocialSidebarOverlay(
-                isOpen = socialSidebarOpen,
-                socialApps = socialApps,
-                hasSystemAutofill = hasSystemAutofill,
-                onToggleSidebar = viewModel::toggleSocialSidebar,
-                onDismiss = viewModel::closeSocialSidebar,
-                onOpenInBrowser = viewModel::openSocialInBrowser,
-                onLaunchInstalledApp = viewModel::launchInstalledSocialApp,
-                onTriggerAutofill = viewModel::triggerSocialAutofill,
-                onOpenAutofillSettings = viewModel::openDeviceAutofillSettings,
-              )
-            }
-
             if (isBrowserFullscreen && fullscreenCustomView == null && !isInPipMode) {
               Surface(
                 shape = RoundedCornerShape(100.dp),
@@ -467,10 +448,22 @@ fun VoltBrowserScreen(
         onTogglePlayPause = viewModel.mediaManager::togglePlayPause,
         onSeekTo = viewModel.mediaManager::seekTo,
         onSeekBy = viewModel.mediaManager::seekBy,
+        onNextTrack = viewModel.mediaManager::nextTrack,
+        onPreviousTrack = viewModel.mediaManager::previousTrack,
+        onSelectQueueIndex = viewModel.mediaManager::playQueueIndex,
         onSelectSpeed = viewModel.mediaManager::setPlaybackSpeed,
+        onSelectPitch = viewModel.mediaManager::setPlaybackPitch,
         onToggleMute = viewModel.mediaManager::toggleMute,
         onToggleLoop = viewModel.mediaManager::toggleLoop,
+        onCycleAbLoop = viewModel.mediaManager::cycleAbLoop,
+        onClearAbLoop = viewModel.mediaManager::clearAbLoop,
+        onSetSleepTimer = viewModel.mediaManager::setSleepTimer,
+        onSelectTrack = viewModel.mediaManager::selectTrack,
+        onResetAutoVideoQuality = viewModel.mediaManager::resetAutoVideoQuality,
+        onDisableSubtitles = viewModel.mediaManager::disableSubtitles,
+        onAttachExternalSubtitle = viewModel.mediaManager::attachExternalSubtitle,
         onCycleResizeMode = viewModel.mediaManager::cycleResizeMode,
+        onToggleLandscapeLock = viewModel.mediaManager::toggleLandscapeLock,
         onEnterPip = onEnterPip,
         onMinimize = viewModel.mediaManager::minimizeToMiniPlayer,
         onDownload = {
@@ -521,6 +514,7 @@ fun VoltBrowserScreen(
       isBrowserFullscreen = isBrowserFullscreen,
       sessionDataUsedBytes = sessionDataUsedBytes,
       vpnState = vpnState,
+      hasSystemAutofill = hasSystemAutofill,
       isErasingOnExit = isErasingOnExit,
       onSetErasingOnExit = { isErasingOnExit = it },
       runWithVpnConsent = runWithVpnConsent,

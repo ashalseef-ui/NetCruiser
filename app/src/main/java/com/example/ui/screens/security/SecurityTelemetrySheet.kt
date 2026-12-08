@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -68,7 +67,6 @@ fun SecurityTelemetrySheet(
   onToggleUBlock: (Boolean) -> Unit = {},
   onToggleAdBlockSolution: (AdBlockSolution, Boolean) -> Unit = { _, _ -> },
   onSaveCustomFilters: (String) -> Unit = {},
-  onToggleLiteMode: (Boolean) -> Unit,
   onToggleHttpsOnly: (Boolean) -> Unit,
   onToggleDarkWeb: (Boolean) -> Unit,
   onToggleSiteAdBlockPause: () -> Unit = {},
@@ -128,7 +126,7 @@ fun SecurityTelemetrySheet(
             Text(
               text =
                 when {
-                  tab.isSpeedDial -> "Zero-Trace Session Active"
+                  tab.isSpeedDial -> "Ready & Protected"
                   tab.isSecure -> "Encrypted HTTPS Connection"
                   else -> "Unencrypted HTTP Page"
                 },
@@ -198,17 +196,9 @@ fun SecurityTelemetrySheet(
       ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
           SettingToggleRow(
-            icon = Icons.Default.Speed,
-            title = "Lite Text-First Boost",
-            subtitle = "Skip remote images & fonts for ultra-fast mobile loading",
-            checked = settings.liteModeEnabled,
-            onCheckedChange = onToggleLiteMode,
-          )
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
-          SettingToggleRow(
             icon = Icons.Default.Lock,
             title = "HTTPS-Only Mode",
-            subtitle = "Upgrade http:// connections to https:// and warn if unavailable",
+            subtitle = "Upgrade http:// links to https:// and warn if unavailable",
             checked = settings.httpsOnlyEnabled,
             onCheckedChange = onToggleHttpsOnly,
             switchTag = "https_only_switch",
@@ -217,7 +207,7 @@ fun SecurityTelemetrySheet(
           SettingToggleRow(
             icon = Icons.Default.DarkMode,
             title = "Dark Web Rendering",
-            subtitle = "Apply algorithmic dark theme to web pages",
+            subtitle = "Apply automatic dark mode to bright web pages",
             checked = settings.darkWebEnabled,
             onCheckedChange = onToggleDarkWeb,
           )
@@ -336,18 +326,18 @@ fun SecurityTelemetrySheet(
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Site Media Compatibility Bypass",
+              text = "Media Compatibility Mode",
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
               text =
                 when {
-                  tab.isSpeedDial -> "Open any media page to toggle compatibility bypass"
+                  tab.isSpeedDial -> "Open any media page to toggle compatibility mode"
                   tab.isMediaCompatBypassEnabled ->
-                    "Active on $siteHost — Data Saver paused & protected HTML5 players allowed"
+                    "Active on $siteHost — Pauses Data Saver for protected video players"
                   else ->
-                    "Pause Data Saver & allow protected HTML5 media playback on $siteHost"
+                    "Enable if a video player refuses to load on $siteHost"
                 },
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,

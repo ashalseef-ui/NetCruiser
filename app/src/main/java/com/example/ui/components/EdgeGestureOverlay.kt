@@ -214,7 +214,7 @@ fun EdgeGestureOverlay(
             Icon(
               imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Home,
               contentDescription = stringResource(R.string.cd_gesture_back),
-              tint = if (armed) Color.White else pillTint,
+              tint = if (armed) MaterialTheme.colorScheme.onTertiary else pillTint,
               modifier = Modifier.size(20.dp),
             )
           }
@@ -254,7 +254,7 @@ fun EdgeGestureOverlay(
             Icon(
               imageVector = Icons.AutoMirrored.Filled.ArrowForward,
               contentDescription = stringResource(R.string.cd_gesture_forward),
-              tint = if (armed) Color.White else pillTint,
+              tint = if (armed) MaterialTheme.colorScheme.onTertiary else pillTint,
               modifier = Modifier.size(20.dp),
             )
           }

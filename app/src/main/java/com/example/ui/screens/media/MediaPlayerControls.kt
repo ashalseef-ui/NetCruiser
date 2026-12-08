@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forward10
@@ -29,6 +31,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,8 +57,6 @@ import com.example.R
 import com.example.media.MediaPlayerUiState
 import com.example.ui.components.formatDurationMs
 import com.example.ui.theme.LocalVoltColors
-
-private val speedOptions = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 @Composable
 internal fun PlayerTopHudBar(
@@ -95,8 +99,14 @@ internal fun PlayerTopHudBar(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        val subtitleLine =
+          if (state.queue.size > 1) {
+            "Queue ${state.currentQueueIndex + 1}/${state.queue.size} • ${state.activeMedia?.sourcePageUrl.orEmpty()}"
+          } else {
+            state.activeMedia?.sourcePageUrl.orEmpty()
+          }
         Text(
-          text = state.activeMedia?.sourcePageUrl.orEmpty(),
+          text = subtitleLine,
           style = MaterialTheme.typography.labelSmall,
           color = Color(0xFFD1D1DA),
           maxLines = 1,
@@ -179,6 +189,11 @@ internal fun PlayerTopHudBar(
 @Composable
 internal fun PlayerCenterTransport(
   isPlaying: Boolean,
+  showQueueControls: Boolean,
+  hasPrevious: Boolean,
+  hasNext: Boolean,
+  onPreviousTrack: () -> Unit,
+  onNextTrack: () -> Unit,
   onSeekBy: (Long) -> Unit,
   onTogglePlayPause: () -> Unit,
   modifier: Modifier = Modifier,
@@ -186,9 +201,24 @@ internal fun PlayerCenterTransport(
   val voltColors = LocalVoltColors.current
   Row(
     modifier = modifier,
-    horizontalArrangement = Arrangement.spacedBy(28.dp),
+    horizontalArrangement = Arrangement.spacedBy(18.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    if (showQueueControls) {
+      IconButton(
+        onClick = onPreviousTrack,
+        enabled = hasPrevious,
+        modifier = Modifier.size(48.dp).testTag("player_previous_track_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.SkipPrevious,
+          contentDescription = "Previous track",
+          tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.35f),
+          modifier = Modifier.size(30.dp),
+        )
+      }
+    }
+
     IconButton(
       onClick = { onSeekBy(-10_000L) },
       modifier = Modifier.size(52.dp).testTag("player_rewind_button"),
@@ -214,7 +244,7 @@ internal fun PlayerCenterTransport(
         Icon(
           imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
           contentDescription = stringResource(R.string.cd_play_pause),
-          tint = Color.White,
+          tint = voltColors.onBrandAccent,
           modifier = Modifier.size(38.dp),
         )
       }
@@ -231,6 +261,21 @@ internal fun PlayerCenterTransport(
         modifier = Modifier.size(34.dp),
       )
     }
+
+    if (showQueueControls) {
+      IconButton(
+        onClick = onNextTrack,
+        enabled = hasNext,
+        modifier = Modifier.size(48.dp).testTag("player_next_track_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.SkipNext,
+          contentDescription = "Next track",
+          tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f),
+          modifier = Modifier.size(30.dp),
+        )
+      }
+    }
   }
 }
 
@@ -239,15 +284,16 @@ internal fun PlayerBottomScrubber(
   state: MediaPlayerUiState,
   onSeekTo: (Long) -> Unit,
   onLockControls: () -> Unit,
-  onSelectSpeed: (Float) -> Unit,
+  onOpenAdvancedSheet: () -> Unit,
   onCycleResizeMode: () -> Unit,
+  onToggleLandscapeLock: () -> Unit,
   onOpenExternal: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val voltColors = LocalVoltColors.current
   Column(
     modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     state.errorMessage?.let { error ->
       Surface(
@@ -283,80 +329,191 @@ internal fun PlayerBottomScrubber(
 
     val duration = state.durationMs.coerceAtLeast(1L)
     val current = state.positionMs.coerceIn(0L, duration)
-    Slider(
-      value = current.toFloat(),
-      onValueChange = { onSeekTo(it.toLong()) },
-      valueRange = 0f..duration.toFloat(),
-      colors =
-        SliderDefaults.colors(
-          thumbColor = voltColors.brandAccent,
-          activeTrackColor = voltColors.brandAccent,
-          inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-        ),
-    )
+    val bufferedFraction = (state.bufferedPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.18f))
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth(bufferedFraction)
+              .height(3.dp)
+              .background(Color.White.copy(alpha = 0.42f))
+        )
+      }
+      Slider(
+        value = current.toFloat(),
+        onValueChange = { onSeekTo(it.toLong()) },
+        valueRange = 0f..duration.toFloat(),
+        colors =
+          SliderDefaults.colors(
+            thumbColor = voltColors.brandAccent,
+            activeTrackColor = voltColors.brandAccent,
+            inactiveTrackColor = Color.Transparent,
+          ),
+      )
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = formatDurationMs(state.positionMs),
+        style = MaterialTheme.typography.labelMedium,
+        color = Color.White,
+      )
+
+      if (state.abLoopStartMs != null || state.sleepTimerRemainingMs != null) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          state.abLoopStartMs?.let { start ->
+            val endLabel = state.abLoopEndMs?.let { formatDurationMs(it) } ?: "..."
+            Text(
+              text = "A-B ${formatDurationMs(start)}-$endLabel",
+              style = MaterialTheme.typography.labelSmall,
+              color = voltColors.brandAccent,
+            )
+          }
+          state.sleepTimerRemainingMs?.let { rem ->
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Bedtime,
+                contentDescription = null,
+                tint = voltColors.amberAccent,
+                modifier = Modifier.size(12.dp),
+              )
+              Text(
+                text = formatDurationMs(rem),
+                style = MaterialTheme.typography.labelSmall,
+                color = voltColors.amberAccent,
+              )
+            }
+          }
+        }
+      }
+
+      Text(
+        text = formatDurationMs(state.durationMs),
+        style = MaterialTheme.typography.labelMedium,
+        color = Color.White.copy(alpha = 0.78f),
+      )
+    }
 
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        text = "${formatDurationMs(state.positionMs)} / ${formatDurationMs(state.durationMs)}",
-        style = MaterialTheme.typography.labelMedium,
-        color = Color.White,
-      )
+      IconButton(
+        onClick = onLockControls,
+        modifier = Modifier.minimumInteractiveComponentSize().testTag("player_lock_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.LockOpen,
+          contentDescription = "Lock controls",
+          tint = Color.White,
+          modifier = Modifier.size(18.dp),
+        )
+      }
 
       Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        IconButton(
-          onClick = onLockControls,
-          modifier = Modifier.minimumInteractiveComponentSize(),
-        ) {
-          Icon(
-            imageVector = Icons.Default.LockOpen,
-            contentDescription = "Lock controls",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+        HudPillButton(
+          label = "${state.playbackSpeed}x",
+          highlighted = kotlin.math.abs(state.playbackSpeed - 1.0f) > 0.01f,
+          onClick = onOpenAdvancedSheet,
+          modifier = Modifier.testTag("player_speed_pill"),
+        )
 
-        speedOptions.forEach { spd ->
-          val selected = state.playbackSpeed == spd
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color =
-              if (selected) voltColors.brandAccent
-              else Color.White.copy(alpha = 0.14f),
-            modifier =
-              Modifier.minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { onSelectSpeed(spd) },
-          ) {
-            Text(
-              text = "${spd}x",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = Color.White,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            )
-          }
-        }
+        HudPillButton(
+          icon = Icons.Default.Tune,
+          label = "Studio",
+          highlighted =
+            state.abLoopStartMs != null ||
+              state.sleepTimerRemainingMs != null ||
+              state.externalSubtitleName != null,
+          onClick = onOpenAdvancedSheet,
+          modifier = Modifier.testTag("player_studio_controls_button"),
+        )
 
         if (state.hasVideoTrack) {
-          IconButton(
+          HudPillButton(
+            icon = Icons.Default.AspectRatio,
+            label = state.resizeModeLabel,
+            highlighted = state.resizeMode != 0,
             onClick = onCycleResizeMode,
-            modifier = Modifier.minimumInteractiveComponentSize(),
-          ) {
-            Icon(
-              imageVector = Icons.Default.AspectRatio,
-              contentDescription = "Cycle video aspect mode",
-              tint = Color.White,
-              modifier = Modifier.size(19.dp),
-            )
-          }
+            modifier = Modifier.testTag("player_resize_mode_button"),
+          )
         }
       }
+
+      if (state.hasVideoTrack) {
+        IconButton(
+          onClick = onToggleLandscapeLock,
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("player_rotate_lock_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Default.ScreenRotation,
+            contentDescription = "Toggle landscape rotation",
+            tint = if (state.isLandscapeLocked) voltColors.brandAccent else Color.White,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HudPillButton(
+  label: String,
+  highlighted: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+  val voltColors = LocalVoltColors.current
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = if (highlighted) voltColors.brandAccent else Color.White.copy(alpha = 0.14f),
+    modifier =
+      modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+  ) {
+    val contentColor = if (highlighted) voltColors.onBrandAccent else Color.White
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      if (icon != null) {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = contentColor,
+          modifier = Modifier.size(15.dp),
+        )
+      }
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        color = contentColor,
+        maxLines = 1,
+      )
     }
   }
 }
@@ -366,6 +523,7 @@ fun MiniMediaPlayerBar(
   state: MediaPlayerUiState,
   onExpand: () -> Unit,
   onTogglePlayPause: () -> Unit,
+  onNextTrack: () -> Unit = {},
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -384,61 +542,91 @@ fun MiniMediaPlayerBar(
     border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.45f)),
     tonalElevation = 8.dp,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier.size(38.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(voltColors.brandAccent.copy(alpha = 0.16f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Default.GraphicEq,
+            contentDescription = null,
+            tint = voltColors.brandAccent,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = state.activeMedia?.title ?: "Playing Media",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          val statusSuffix =
+            if (state.queue.size > 1) "${state.currentQueueIndex + 1}/${state.queue.size} • Tap to expand"
+            else "Tap to expand"
+          Text(
+            text = "${formatDurationMs(state.positionMs)} • $statusSuffix",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+          )
+        }
+
+        IconButton(
+          onClick = onTogglePlayPause,
+          modifier = Modifier.testTag("mini_player_play_pause"),
+        ) {
+          Icon(
+            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            contentDescription = stringResource(R.string.cd_play_pause),
+            tint = voltColors.brandAccent,
+          )
+        }
+
+        if (state.hasNextInQueue) {
+          IconButton(
+            onClick = onNextTrack,
+            modifier = Modifier.testTag("mini_player_next"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.SkipNext,
+              contentDescription = "Next track",
+              tint = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+        }
+
+        IconButton(
+          onClick = onClose,
+          modifier = Modifier.testTag("mini_player_close"),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = stringResource(R.string.cd_close_player),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      val duration = state.durationMs.coerceAtLeast(1L)
+      val progress = (state.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
       Box(
         modifier =
-          Modifier.size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(voltColors.brandAccent.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center,
+          Modifier.fillMaxWidth().height(2.5.dp).background(Color.White.copy(alpha = 0.08f))
       ) {
-        Icon(
-          imageVector = Icons.Default.GraphicEq,
-          contentDescription = null,
-          tint = voltColors.brandAccent,
-          modifier = Modifier.size(20.dp),
-        )
-      }
-
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = state.activeMedia?.title ?: "Playing Media",
-          style = MaterialTheme.typography.titleSmall,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = "${formatDurationMs(state.positionMs)} • Tap to expand",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-        )
-      }
-
-      IconButton(
-        onClick = onTogglePlayPause,
-        modifier = Modifier.testTag("mini_player_play_pause"),
-      ) {
-        Icon(
-          imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-          contentDescription = stringResource(R.string.cd_play_pause),
-          tint = voltColors.brandAccent,
-        )
-      }
-
-      IconButton(
-        onClick = onClose,
-        modifier = Modifier.testTag("mini_player_close"),
-      ) {
-        Icon(
-          imageVector = Icons.Default.Close,
-          contentDescription = stringResource(R.string.cd_close_player),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        Box(
+          modifier =
+            Modifier.fillMaxWidth(progress).height(2.5.dp).background(voltColors.brandAccent)
         )
       }
     }

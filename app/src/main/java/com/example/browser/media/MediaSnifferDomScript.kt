@@ -24,10 +24,45 @@ internal object MediaSnifferDomScript {
         try { return new URL(raw, baseUri || location.href).href; } catch (e) { return raw; }
       }
 
-      function addCandidate(out, seen, rawUrl, baseUri, title, poster, duration) {
+      function isLikelyJunkOrAdUrl(rawUrl) {
+        var low = (rawUrl || '').toLowerCase();
+        if (!low) return true;
+        if (/\.(?:jpg|jpeg|png|gif|webp|svg|ico|bmp|avif)(?:$|[?#])/.test(low)) return true;
+        if (/[?&](?:adformat|ad_type|adunit|ad_break|adtag|vast|vpaid|preroll|midroll|postroll|preview=1|thumbnail=(?:1|true)|thumb=(?:1|true)|format=thumb|size=thumb)/.test(low)) return true;
+        if (/(?:^|[/_.\-])(?:thumb(?:nail)?s?|thumbs?|preview(?:s|_clip|_video)?|teaser|storyboard|sprite|poster|avatar|banner|sticker|emoji|reaction|favicon|spinner|placeholder|loading|intro_loop|hover_preview|video_preview|mini_preview|micro|bumper|preroll|midroll|postroll|commercial|sponsored|ad_clip|advideo|adbreak|vast|vpaid|doubleclick|googlesyndication|googleads|pagead|adservice|adsystem)(?:$|[/_.\-\d])/.test(low)) {
+          return true;
+        }
+        return false;
+      }
+
+      function isLikelyJunkVideoElement(v) {
+        try {
+          var dur = v.duration;
+          if (isFinite(dur) && dur > 0 && dur < 4) return true;
+          if (v.muted && v.loop && !v.controls && (!isFinite(dur) || dur <= 12)) return true;
+          if (v.getBoundingClientRect) {
+            var r = v.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && (r.width < 140 || r.height < 80)) return true;
+          }
+          var adPattern = /(?:^|[\s_-])(?:ad|ads|adslot|ad-container|ad-wrapper|preroll|midroll|postroll|sponsor|sponsored|promo|vast|vpaid|ima-ad|video-ads|ytp-ad|thumb|thumbnail|hover-preview|preview-video)(?:$|[\s_-])/i;
+          var cur = v;
+          for (var depth = 0; cur && depth < 5; depth++) {
+            var idCls = ((cur.id || '') + ' ' + (typeof cur.className === 'string' ? cur.className : '')).trim();
+            if (idCls && adPattern.test(idCls)) return true;
+            if (cur.hasAttribute && (cur.hasAttribute('data-ad') || cur.hasAttribute('data-ad-slot') || cur.hasAttribute('data-vast'))) return true;
+            cur = cur.parentElement;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      function addCandidate(out, seen, rawUrl, baseUri, title, poster, duration, contentLength) {
         var url = resolveAbsolute(rawUrl, baseUri);
         if (!url || url.startsWith('blob:') || url.startsWith('data:')) return;
         if (!url.startsWith('http://') && !url.startsWith('https://')) return;
+        if (isLikelyJunkOrAdUrl(url)) return;
+        if (duration && duration > 0 && duration < 4) return;
+        if (contentLength && contentLength > 0 && contentLength < 1048576) return;
         var kind = classifySrc(url);
         if (kind === 'AUDIO') return;
         if (seen[url]) return;
@@ -37,7 +72,8 @@ internal object MediaSnifferDomScript {
           kind: kind,
           title: title || 'Web Video',
           poster: poster || '',
-          duration: duration || 0
+          duration: duration || 0,
+          contentLength: contentLength || 0
         });
       }
 
@@ -46,6 +82,7 @@ internal object MediaSnifferDomScript {
           var baseUri = doc.baseURI || location.href;
           var videos = doc.querySelectorAll('video');
           videos.forEach(function(v, idx) {
+            if (isLikelyJunkVideoElement(v)) return;
             var candidates = [
               v.currentSrc, v.src,
               v.getAttribute('data-src'), v.getAttribute('data-mp4'),
@@ -66,13 +103,13 @@ internal object MediaSnifferDomScript {
             }
             var dur = isFinite(v.duration) ? Math.floor(v.duration) : 0;
             candidates.forEach(function(src) {
-              addCandidate(out, seen, src, baseUri, baseTitle + (videos.length > 1 ? ' #' + (idx + 1) : ''), v.poster || '', dur);
+              addCandidate(out, seen, src, baseUri, baseTitle + (videos.length > 1 ? ' #' + (idx + 1) : ''), v.poster || '', dur, 0);
             });
           });
 
           doc.querySelectorAll('meta[property="og:video"], meta[property="og:video:url"], meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]').forEach(function(m) {
             if (m && m.content) {
-              addCandidate(out, seen, m.content, baseUri, baseTitle, '', 0);
+              addCandidate(out, seen, m.content, baseUri, baseTitle, '', 0, 0);
             }
           });
 
@@ -80,7 +117,7 @@ internal object MediaSnifferDomScript {
             ['data-mp4', 'data-video', 'data-stream', 'data-file', 'data-hls', 'data-video-url'].forEach(function(attr) {
               var val = el.getAttribute(attr);
               if (val) {
-                addCandidate(out, seen, val, baseUri, baseTitle, '', 0);
+                addCandidate(out, seen, val, baseUri, baseTitle, '', 0, 0);
               }
             });
           });
@@ -89,7 +126,7 @@ internal object MediaSnifferDomScript {
             var href = a.href;
             if (href && isMediaLink(href)) {
               var linkTitle = (a.innerText || a.title || '').trim();
-              addCandidate(out, seen, href, baseUri, linkTitle || baseTitle, '', 0);
+              addCandidate(out, seen, href, baseUri, linkTitle || baseTitle, '', 0, 0);
             }
           });
 
@@ -128,11 +165,13 @@ internal object MediaSnifferDomScript {
                             var formats = (sData.formats || []).concat(sData.adaptiveFormats || []);
                             formats.forEach(function(f) {
                               if (f && f.url) {
-                                addCandidate(out, seen, f.url, baseUri, vTitle, '', vDuration);
+                                var fLen = f.contentLength ? parseInt(f.contentLength, 10) : 0;
+                                var fDur = f.approxDurationMs ? Math.floor(parseInt(f.approxDurationMs, 10) / 1000) : vDuration;
+                                addCandidate(out, seen, f.url, baseUri, vTitle, '', fDur, fLen);
                               }
                             });
-                            if (sData.hlsManifestUrl) addCandidate(out, seen, sData.hlsManifestUrl, baseUri, vTitle, '', vDuration);
-                            if (sData.dashManifestUrl) addCandidate(out, seen, sData.dashManifestUrl, baseUri, vTitle, '', vDuration);
+                            if (sData.hlsManifestUrl) addCandidate(out, seen, sData.hlsManifestUrl, baseUri, vTitle, '', vDuration, 0);
+                            if (sData.dashManifestUrl) addCandidate(out, seen, sData.dashManifestUrl, baseUri, vTitle, '', vDuration, 0);
                           }
                         }
                       }
@@ -145,14 +184,14 @@ internal object MediaSnifferDomScript {
                   var ld = JSON.parse(txt);
                   var arr = Array.isArray(ld) ? ld : [ld];
                   arr.forEach(function(entry) {
-                    if (entry && entry.contentUrl) addCandidate(out, seen, entry.contentUrl, baseUri, entry.name || baseTitle, entry.thumbnailUrl || '', 0);
+                    if (entry && entry.contentUrl) addCandidate(out, seen, entry.contentUrl, baseUri, entry.name || baseTitle, entry.thumbnailUrl || '', 0, 0);
                   });
                 } catch (e) {}
               }
               var clean = txt.replace(/\\\//g, '/').replace(/\\u002F/gi, '/').replace(/\\u0026/gi, '&');
               var m;
               while ((m = urlPattern.exec(clean)) !== null) {
-                addCandidate(out, seen, m[0], baseUri, baseTitle, '', 0);
+                addCandidate(out, seen, m[0], baseUri, baseTitle, '', 0, 0);
               }
             }
           });
@@ -183,7 +222,7 @@ internal object MediaSnifferDomScript {
         try {
           if (!url || typeof url !== 'string') return;
           var abs = resolveAbsolute(url, location.href);
-          if (isMediaLink(abs)) {
+          if (isMediaLink(abs) && !isLikelyJunkOrAdUrl(abs)) {
             var kind = classifySrc(abs);
             if (kind !== 'AUDIO') {
               postVoltMessage('mediaFound', [{
@@ -191,7 +230,8 @@ internal object MediaSnifferDomScript {
                 kind: kind,
                 title: document.title || location.hostname || 'Web Video',
                 poster: '',
-                duration: 0
+                duration: 0,
+                contentLength: 0
               }]);
             }
           }

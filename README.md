@@ -5,10 +5,9 @@ NetCruiser is a privacy-focused Android web browser built with Kotlin and Jetpac
 ## Implemented Features
 - **Multi-Tab WebView Pool & Private Tab Protection**: Fast tab switching, isolated private/incognito sessions (`LOAD_NO_CACHE`, separate WebView profile cookies when supported, and dynamic `FLAG_SECURE` screenshot/recents blocking), plus edge swipe navigation.
 - **Media Studio (Sniffer, Media3 Player & Multi-Stream WorkManager Downloader)**: Detects direct MP4/WebM/HLS/DASH streams in WebView pages, supports Media3 playback with Picture-in-Picture, accelerates large direct downloads across up to 8 parallel HTTP `Range` segments via a persistent `WorkManager` queue (with per-chunk `.segmeta` resume), decodes `data:` URLs, and remuxes adaptive streams locally.
-- **Built-in WireGuard, Proxy & DoH VPN**:
+- **Built-in WireGuard & Proxy VPN**:
   - WireGuard VPN via Cloudflare WARP (experimental registration endpoint) or imported `.conf` profiles, with IPv6 `::/0` routing and browser-level drop detection Kill Switch.
   - Public HTTP/SOCKS5 relay scanner (DE & IN prioritized) and Private Auth proxy support, with plain-HTTP safety warnings over public relays.
-  - Local Encrypted DNS-over-HTTPS (DoH) VPN service with 9 selectable providers.
 - **uBlock Origin Content Blocker (Enabled on Startup)**: Parses EasyList/EasyPrivacy/uBO network & exception rules, `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic element hiding, `##+js(...)` scriptlets, per-site pause toggles, and custom My Filters rules.
 - **Lite Data Saver Mode**: Text-first browsing that skips remote images (returning a `200 OK` 1x1 transparent GIF placeholder) and webfonts.
 - **Security & Per-Site Controls**: AES-256-GCM credential encryption at rest via `AndroidKeyStore`, optional HTTPS-Only upgrade mode with fallback warnings, per-site JavaScript / Desktop Mode / Media Bypass overrides, per-site Camera/Microphone/Location permission prompts, hardened `WebMessageListener` JS bridge, and one-tap **Exit & Erase** trace cleanup.

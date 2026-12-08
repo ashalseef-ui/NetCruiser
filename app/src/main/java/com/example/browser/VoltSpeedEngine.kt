@@ -2,10 +2,9 @@ package com.example.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
 import android.view.View
-import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
@@ -13,6 +12,7 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewStartUpConfig
 import com.example.data.BrowserSettings
 import com.example.data.SearchEngine
+import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -30,8 +30,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Credentials
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -52,8 +54,23 @@ class VoltSpeedEngine(private val context: Context) {
   private val activeProxyRef = AtomicReference<Proxy?>(null)
   private val activeProxyAuthRef = AtomicReference<ProxyAuthTarget?>(null)
 
+  @Volatile var dataSaverEnabled: Boolean = false
   @Volatile var isWebViewWarmedUp: Boolean = false
     private set
+
+  private val httpCache: Cache? by lazy {
+    runCatching {
+      val dir = File(context.cacheDir, "volt_http_cache")
+      if (!dir.exists()) dir.mkdirs()
+      Cache(dir, HTTP_CACHE_SIZE_BYTES)
+    }.getOrNull()
+  }
+
+  private val httpDispatcher =
+    Dispatcher().apply {
+      maxRequests = 32
+      maxRequestsPerHost = 6
+    }
 
   private val dynamicProxySelector =
     object : ProxySelector() {
@@ -68,8 +85,10 @@ class VoltSpeedEngine(private val context: Context) {
       }
     }
 
-  val okHttpClient: OkHttpClient =
+  val okHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
+      .dispatcher(httpDispatcher)
+      .apply { httpCache?.let { cache(it) } }
       .proxySelector(dynamicProxySelector)
       .proxyAuthenticator { _, response ->
         val creds = activeProxyAuthRef.get() ?: return@proxyAuthenticator null
@@ -79,12 +98,42 @@ class VoltSpeedEngine(private val context: Context) {
           .header("Proxy-Authorization", Credentials.basic(creds.username, creds.password))
           .build()
       }
+      .addInterceptor { chain ->
+        val orig = chain.request()
+        val savingData = dataSaverEnabled || isDeviceSavingData()
+        val builder = orig.newBuilder()
+        if (orig.header("DNT") == null) builder.header("DNT", "1")
+        if (savingData && orig.header("Save-Data") == null) {
+          builder.header("Save-Data", "on")
+        }
+        chain.proceed(builder.build())
+      }
       .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
       .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-      .connectTimeout(8, TimeUnit.SECONDS)
-      .readTimeout(25, TimeUnit.SECONDS)
+      .connectTimeout(10, TimeUnit.SECONDS)
+      .readTimeout(30, TimeUnit.SECONDS)
+      .writeTimeout(30, TimeUnit.SECONDS)
+      .retryOnConnectionFailure(true)
       .followRedirects(true)
       .build()
+  }
+
+  /**
+   * Returns true if the system is actively enforcing Data Saver background restrictions
+   * or the current connection is metered.
+   */
+  fun isDeviceSavingData(): Boolean =
+    runCatching {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return@runCatching false
+      val bgRestricted =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+          cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        } else {
+          false
+        }
+      bgRestricted || cm.isActiveNetworkMetered
+    }.getOrDefault(false)
 
   fun setActiveProxy(proxy: Proxy?, username: String? = null, password: String? = null) {
     activeProxyRef.set(proxy)
@@ -128,10 +177,10 @@ class VoltSpeedEngine(private val context: Context) {
 
   /**
    * Resolves DNS and warms up TLS/HTTP2 socket connection in OkHttp pool ahead of direct navigation.
-   * Skipped when routing via a public proxy to avoid saturating limited proxy connections.
+   * Skipped when routing via a proxy or when Data Saver / metered connection policy is active.
    */
   fun prewarmOrigin(rawUrl: String) {
-    if (activeProxyRef.get() != null) return
+    if (activeProxyRef.get() != null || dataSaverEnabled || isDeviceSavingData()) return
     val normalized = normalizeInputToUrl(rawUrl, SearchEngine.DUCKDUCKGO, forceUrlOnly = true) ?: return
     val host = runCatching { URI(normalized).host }.getOrNull()?.trim() ?: return
     if (!isValidPrewarmHost(host)) return
@@ -162,6 +211,7 @@ class VoltSpeedEngine(private val context: Context) {
     isIncognito: Boolean = false,
     siteOverride: com.example.data.SiteHostOverride? = null,
   ) {
+    dataSaverEnabled = settings.liteModeEnabled
     webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
     webView.isScrollbarFadingEnabled = true
 
@@ -183,7 +233,7 @@ class VoltSpeedEngine(private val context: Context) {
     ws.allowContentAccess = true
     ws.setSupportMultipleWindows(true)
     ws.javaScriptCanOpenWindowsAutomatically = false
-    ws.mediaPlaybackRequiresUserGesture = false
+    ws.mediaPlaybackRequiresUserGesture = settings.liteModeEnabled
     ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     ws.loadsImagesAutomatically = !settings.liteModeEnabled
     ws.blockNetworkImage = settings.liteModeEnabled
@@ -218,18 +268,21 @@ class VoltSpeedEngine(private val context: Context) {
 
   fun clearNetworkPools() {
     prewarmedHosts.clear()
+    runCatching { okHttpClient.dispatcher.cancelAll() }
     runCatching { okHttpClient.connectionPool.evictAll() }
-    runCatching { okHttpClient.cache?.delete() }
+    runCatching { okHttpClient.cache?.evictAll() }
   }
 
   fun shutdown() {
     engineScope.cancel()
     runCatching { startupExecutor.shutdownNow() }
     clearNetworkPools()
+    runCatching { httpDispatcher.executorService.shutdown() }
   }
 
   companion object {
     private const val MAX_PREWARMED_HOSTS = 256
+    private const val HTTP_CACHE_SIZE_BYTES = 12L * 1024L * 1024L
 
     /** Resolves `(effectiveJs, effectiveDesktop)` from global [settings] and optional [siteOverride]. */
     fun resolveEffectiveSiteSettings(

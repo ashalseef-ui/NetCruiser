@@ -16,11 +16,9 @@ import com.example.data.MediaKind
 import com.example.data.SearchEngine
 import com.example.data.SecureConfigCipher
 import com.example.media.MediaDownloader
-import com.example.vpn.DnsPacketCodec
 import com.example.vpn.PublicRelayManager
 import java.io.File
 import javax.crypto.KeyGenerator
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -233,41 +231,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `dns packet codec parses ipv4 udp query and builds valid swapped response`() {
-    val dnsQuery = byteArrayOf(0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
-    val totalLen = 20 + 8 + dnsQuery.size
-    val rawPacket = ByteArray(totalLen)
-    rawPacket[0] = 0x45.toByte()
-    rawPacket[2] = ((totalLen ushr 8) and 0xFF).toByte()
-    rawPacket[3] = (totalLen and 0xFF).toByte()
-    rawPacket[9] = 17.toByte() // UDP
-    // Src IP 10.111.222.1 -> Dst IP 10.111.222.2
-    rawPacket[12] = 10; rawPacket[13] = 111; rawPacket[14] = 222.toByte(); rawPacket[15] = 1
-    rawPacket[16] = 10; rawPacket[17] = 111; rawPacket[18] = 222.toByte(); rawPacket[19] = 2
-    // Src port 54321 -> Dst port 53
-    rawPacket[20] = (54321 ushr 8).toByte(); rawPacket[21] = (54321 and 0xFF).toByte()
-    rawPacket[22] = 0; rawPacket[23] = 53
-    val udpLen = 8 + dnsQuery.size
-    rawPacket[24] = (udpLen ushr 8).toByte(); rawPacket[25] = (udpLen and 0xFF).toByte()
-    System.arraycopy(dnsQuery, 0, rawPacket, 28, dnsQuery.size)
-
-    val parsed = DnsPacketCodec.parseIpv4UdpDnsQuery(rawPacket, totalLen)
-    assertNotNull(parsed)
-    assertEquals(54321, parsed!!.srcPort)
-    assertEquals(53, parsed.dstPort)
-    assertArrayEquals(dnsQuery, parsed.dnsPayload)
-
-    val dnsResponse = byteArrayOf(0x12, 0x34, 0x81.toByte(), 0x80.toByte())
-    val built = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, dnsResponse)
-    assertEquals(20 + 8 + dnsResponse.size, built.size)
-    // Verify swapped IPs and ports
-    assertEquals(2, built[15].toInt() and 0xFF)
-    assertEquals(1, built[19].toInt() and 0xFF)
-    assertEquals(53, ((built[20].toInt() and 0xFF) shl 8) or (built[21].toInt() and 0xFF))
-    assertEquals(54321, ((built[22].toInt() and 0xFF) shl 8) or (built[23].toInt() and 0xFF))
-  }
-
-  @Test
   fun `public relay manager parses plain proxy feeds and cloudflare trace responses`() {
     val rawList = """
       203.0.113.10:8080
@@ -416,7 +379,8 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `media sniffer verifies downloadable video responses of any size or null content length and flags drm hls playlists`() {
+  fun `media sniffer enforces 1MB minimum video threshold allows chunked unknown size and flags drm hls playlists`() {
+    assertEquals(1_048_576L, MediaSniffer.MIN_DOWNLOADABLE_VIDEO_BYTES)
     assertTrue(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 15_000_000L))
     assertTrue(MediaSniffer.isDownloadableVideoResponse(206, "application/octet-stream", 1_048_577L))
     assertTrue(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 1_048_576L))
@@ -424,7 +388,10 @@ class ExampleRobolectricTest {
     assertFalse(MediaSniffer.isDownloadableVideoResponse(403, "video/mp4", 5_200_000L))
     assertFalse(MediaSniffer.isDownloadableVideoResponse(200, "text/html; charset=utf-8", 5_200_000L))
     assertFalse(MediaSniffer.isDownloadableVideoResponse(200, "audio/mpeg", 4_000_000L))
-    assertTrue(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 512L))
+    assertFalse(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 512L))
+    assertFalse(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 1_048_575L))
+    // Segment probes explicitly pass minBytes = 0L to inspect sub-1MB TS chunks
+    assertTrue(MediaSniffer.isDownloadableVideoResponse(200, "video/mp4", 512L, minBytes = 0L))
 
     val drmPlaylist = """
       #EXTM3U
@@ -506,14 +473,29 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `data saver blocks heavy images and webfonts while allowing html pages and svg icons`() {
+  fun `data saver blocks heavy images webfonts prefetches and sourcemaps while allowing html pages svg icons and videos`() {
     val (blockImg, imgBytes) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/hero.webp?w=1200"))
     assertTrue(blockImg)
     assertTrue(imgBytes > 0L)
 
+    val (blockIco, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/favicon.ico"))
+    assertTrue(blockIco)
+    assertTrue(com.example.browser.VoltDataSaver.isImageRequest(Uri.parse("https://cdn.example.com/favicon.ico")))
+
     val (blockFont, fontBytes) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://fonts.example.com/inter.woff2"))
     assertTrue(blockFont)
     assertTrue(fontBytes > 0L)
+
+    val (blockPrefetch, prefetchBytes) =
+      com.example.browser.VoltDataSaver.shouldBlockForDataSaver(
+        Uri.parse("https://example.com/next-page.html"),
+        mapOf("Sec-Purpose" to "prefetch"),
+      )
+    assertTrue(blockPrefetch)
+    assertTrue(prefetchBytes > 0L)
+
+    val (blockSourceMap, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map"))
+    assertTrue(blockSourceMap)
 
     val (blockSvg, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/icons/menu.svg"))
     assertFalse(blockSvg)
@@ -548,16 +530,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `expanded doh resolvers custom proxy parser and startup defaults stay strictly separate from adblocking`() {
-    assertEquals(9, com.example.vpn.DohProvider.entries.size)
-    com.example.vpn.DohProvider.entries.forEach { provider ->
-      assertTrue(provider.endpointUrl.startsWith("https://"))
-      assertFalse(provider.name.contains("ADBLOCK", ignoreCase = true))
-      assertFalse(provider.name.contains("ADGUARD", ignoreCase = true))
-      assertFalse(provider.displayName.contains("adblock", ignoreCase = true))
-      assertFalse(provider.subtitle.contains("blocks ads", ignoreCase = true))
-    }
-
+  fun `custom proxy parser warp config and startup defaults stay strictly separate from adblocking`() {
     assertTrue(PublicRelayManager.isPublicRoutableIp("198.51.100.42"))
     assertFalse(PublicRelayManager.isPublicRoutableIp("127.0.0.1"))
     assertFalse(PublicRelayManager.isPublicRoutableIp("192.168.1.1"))
@@ -588,7 +561,6 @@ class ExampleRobolectricTest {
     val defaultSettings = com.example.data.BrowserSettings()
     assertFalse(defaultSettings.autoWireGuardOnLaunchEnabled)
     assertFalse(defaultSettings.autoProxyOnLaunchEnabled)
-    assertFalse(defaultSettings.autoDnsVpnOnLaunchEnabled)
 
     val warpConf =
       com.example.vpn.WireGuardManager.buildWarpConfigString(
@@ -756,81 +728,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `dns packet codec normalizes question keys extracts rcode and clamps min answer ttl`() {
-    fun buildQuery(txIdHi: Int, txIdLo: Int, labels: List<String>, qType: Int = 1): ByteArray {
-      val body = mutableListOf<Byte>(
-        txIdHi.toByte(), txIdLo.toByte(),
-        0x01, 0x00, // Standard query
-        0x00, 0x01, // QDCOUNT = 1
-        0x00, 0x00, // ANCOUNT = 0
-        0x00, 0x00, // NSCOUNT = 0
-        0x00, 0x00, // ARCOUNT = 0
-      )
-      labels.forEach { label ->
-        body.add(label.length.toByte())
-        label.toByteArray().forEach { body.add(it) }
-      }
-      body.add(0)
-      body.add(((qType ushr 8) and 0xFF).toByte())
-      body.add((qType and 0xFF).toByte())
-      body.add(0x00)
-      body.add(0x01) // QCLASS IN
-      return body.toByteArray()
-    }
-
-    val qUpper = buildQuery(0x11, 0x22, listOf("Example", "COM"), qType = 1)
-    val qLower = buildQuery(0x99, 0xAA, listOf("example", "com"), qType = 1)
-    val qOther = buildQuery(0x11, 0x22, listOf("other", "com"), qType = 1)
-    val keyUpper = DnsPacketCodec.extractNormalizedQuestionKey(qUpper)
-    val keyLower = DnsPacketCodec.extractNormalizedQuestionKey(qLower)
-    val keyOther = DnsPacketCodec.extractNormalizedQuestionKey(qOther)
-    assertNotNull(keyUpper)
-    assertEquals(keyUpper, keyLower)
-    assertFalse(keyUpper == keyOther)
-
-    // Synthetic DNS response with RCODE=0, compressed answer name 0xC0 0x0C, TTL = 2s (clamped to 5s)
-    // and second answer TTL = 120s -> min = 5s; also test 120s and 7200s (clamped to 3600s)
-    fun buildResponse(rcode: Int, ttls: List<Long>): ByteArray {
-      val out = mutableListOf<Byte>(
-        0x11, 0x22,
-        0x81.toByte(), (0x80 or (rcode and 0x0F)).toByte(),
-        0x00, 0x01, // QDCOUNT = 1
-        0x00, ttls.size.toByte(), // ANCOUNT
-        0x00, 0x00,
-        0x00, 0x00,
-      )
-      // Question: example.com A IN (offset 12)
-      out.addAll(listOf(7, 'e'.code.toByte(), 'x'.code.toByte(), 'a'.code.toByte(), 'm'.code.toByte(), 'p'.code.toByte(), 'l'.code.toByte(), 'e'.code.toByte()))
-      out.addAll(listOf(3, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(), 0))
-      out.addAll(listOf(0x00, 0x01, 0x00, 0x01))
-      ttls.forEach { ttl ->
-        out.addAll(listOf(0xC0.toByte(), 0x0C)) // Compression pointer to offset 12
-        out.addAll(listOf(0x00, 0x01, 0x00, 0x01)) // Type A, Class IN
-        out.add(((ttl ushr 24) and 0xFF).toByte())
-        out.add(((ttl ushr 16) and 0xFF).toByte())
-        out.add(((ttl ushr 8) and 0xFF).toByte())
-        out.add((ttl and 0xFF).toByte())
-        out.addAll(listOf(0x00, 0x04, 93, 184.toByte(), 216.toByte(), 34))
-      }
-      return out.toByteArray()
-    }
-
-    val okShortResp = buildResponse(rcode = 0, ttls = listOf(120L, 2L))
-    assertEquals(0, DnsPacketCodec.extractRcode(okShortResp))
-    assertEquals(5L, DnsPacketCodec.extractMinAnswerTtlSeconds(okShortResp))
-
-    val okLongResp = buildResponse(rcode = 0, ttls = listOf(7200L, 600L))
-    assertEquals(600L, DnsPacketCodec.extractMinAnswerTtlSeconds(okLongResp))
-
-    val clampedMaxResp = buildResponse(rcode = 0, ttls = listOf(86400L))
-    assertEquals(3600L, DnsPacketCodec.extractMinAnswerTtlSeconds(clampedMaxResp))
-
-    val nxDomainResp = buildResponse(rcode = 3, ttls = emptyList())
-    assertEquals(3, DnsPacketCodec.extractRcode(nxDomainResp))
-    assertNull(DnsPacketCodec.extractMinAnswerTtlSeconds(nxDomainResp))
-  }
-
-  @Test
   fun `webview tab pool only provides proxy credentials for exact matching proxy host`() {
     assertTrue(WebViewTabPool.shouldProvideProxyCredentials("203.0.113.10", "203.0.113.10"))
     assertTrue(WebViewTabPool.shouldProvideProxyCredentials("Proxy.Example.COM", "proxy.example.com"))
@@ -975,5 +872,222 @@ class ExampleRobolectricTest {
       metaFile.delete()
       targetFile.delete()
     }
+  }
+
+  @Test
+  fun `external media support classifies inbound media intents subtitle mimes and leaves web urls for tabs`() {
+    val contentVideoIntent =
+      android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse("content://media/external/video/media/42"), "video/mp4")
+      }
+    val classifiedVideo =
+      com.example.media.ExternalMediaSupport.classifyExternalIntentMedia(
+        intent = contentVideoIntent,
+        resolveMimeType = { "video/mp4" },
+        resolveDisplayName = { "vacation_clip.mp4" },
+      )
+    assertNotNull(classifiedVideo)
+    assertEquals("vacation_clip.mp4", classifiedVideo!!.title)
+    assertEquals(MediaKind.VIDEO, classifiedVideo.kind)
+    assertEquals("video/mp4", classifiedVideo.mimeType)
+
+    val contentAudioIntent =
+      android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse("content://media/external/audio/media/99"), "audio/mpeg")
+      }
+    val classifiedAudio =
+      com.example.media.ExternalMediaSupport.classifyExternalIntentMedia(
+        intent = contentAudioIntent,
+        resolveMimeType = { "audio/mpeg" },
+        resolveDisplayName = { "podcast_ep12.mp3" },
+      )
+    assertNotNull(classifiedAudio)
+    assertEquals("podcast_ep12.mp3", classifiedAudio!!.title)
+    assertEquals(MediaKind.AUDIO, classifiedAudio.kind)
+
+    val hlsIntent =
+      android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse("https://cdn.example.com/live/master.m3u8"), "application/x-mpegURL")
+      }
+    val classifiedHls =
+      com.example.media.ExternalMediaSupport.classifyExternalIntentMedia(
+        intent = hlsIntent,
+        resolveMimeType = { null },
+        resolveDisplayName = { null },
+      )
+    assertNotNull(classifiedHls)
+    assertEquals(MediaKind.STREAM_HLS, classifiedHls!!.kind)
+
+    // Standard webpage links must continue opening in browser tabs instead of the media player
+    val webPageIntent =
+      android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://en.wikipedia.org/wiki/Android"))
+    assertNull(
+      com.example.media.ExternalMediaSupport.classifyExternalIntentMedia(
+        intent = webPageIntent,
+        resolveMimeType = { null },
+        resolveDisplayName = { null },
+      )
+    )
+
+    assertEquals(
+      androidx.media3.common.MimeTypes.TEXT_VTT,
+      com.example.media.ExternalMediaSupport.resolveSubtitleMimeType("movie_en.vtt"),
+    )
+    assertEquals(
+      androidx.media3.common.MimeTypes.APPLICATION_SUBRIP,
+      com.example.media.ExternalMediaSupport.resolveSubtitleMimeType("movie_en.srt"),
+    )
+    assertEquals(
+      androidx.media3.common.MimeTypes.TEXT_SSA,
+      com.example.media.ExternalMediaSupport.resolveSubtitleMimeType("anime.ass"),
+    )
+    assertEquals("Fit", com.example.media.ExternalMediaSupport.resizeModeLabel(0))
+    assertEquals("Zoom", com.example.media.ExternalMediaSupport.resizeModeLabel(4))
+    assertEquals("Fill", com.example.media.ExternalMediaSupport.resizeModeLabel(3))
+  }
+
+  @Test
+  fun `media sniffer and playlist resolver filter ads thumbnails previews and sub-1mb videos while download transport identifies retryables`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UBlockEngine.initialize(context)
+    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = true, rawCustomRules = "")
+
+    // Ads, thumbnails, hover previews, and sprites must be rejected cleanly
+    assertNull(MediaSniffer.classifyUrl("https://cdn.example.com/thumbs/preview_360p.mp4", "https://example.com", "Preview"))
+    assertNull(MediaSniffer.classifyUrl("https://cdn.example.com/media/hover_preview.mp4", "https://example.com", "Preview"))
+    assertNull(MediaSniffer.classifyUrl("https://cdn.example.com/video.mp4?preview=1", "https://example.com", "Preview"))
+    assertNull(MediaSniffer.classifyUrl("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&adformat=15_2_1", "https://www.youtube.com", "Ad"))
+    assertNull(MediaSniffer.classifyUrl("https://ads.example.com/preroll.mp4", "https://example.com", "Preroll"))
+    assertNull(MediaSniffer.classifyUrl("https://cdn.example.com/thumb.jpg", "https://example.com", "Poster"))
+
+    // Legitimate full video passes classification
+    val valid = MediaSniffer.classifyUrl("https://cdn.example.com/movies/documentary_1080p.mp4", "https://example.com/watch", "Documentary")
+    assertNotNull(valid)
+    assertEquals(MediaKind.VIDEO, valid!!.kind)
+
+    // PlaylistResolver filters out < 1 MB items, < 4s loops, and ad/thumbnail URLs
+    val mixedCandidates =
+      listOf(
+        DetectedMediaItem(
+          url = "https://cdn.example.com/tiny.mp4",
+          title = "Tiny",
+          kind = MediaKind.VIDEO,
+          mimeType = "video/mp4",
+          sourcePageUrl = "https://example.com",
+          contentSizeBytes = 600_000L,
+          durationSeconds = 12L,
+        ),
+        DetectedMediaItem(
+          url = "https://cdn.example.com/micro.mp4",
+          title = "Micro",
+          kind = MediaKind.VIDEO,
+          mimeType = "video/mp4",
+          sourcePageUrl = "https://example.com",
+          contentSizeBytes = 2_000_000L,
+          durationSeconds = 2L,
+        ),
+        DetectedMediaItem(
+          url = "https://cdn.example.com/thumbs/poster_clip.mp4",
+          title = "Thumb",
+          kind = MediaKind.VIDEO,
+          mimeType = "video/mp4",
+          sourcePageUrl = "https://example.com",
+          contentSizeBytes = 3_000_000L,
+          durationSeconds = 15L,
+        ),
+        DetectedMediaItem(
+          url = "https://cdn.example.com/feature_720p.mp4",
+          title = "Feature",
+          kind = MediaKind.VIDEO,
+          mimeType = "video/mp4",
+          sourcePageUrl = "https://example.com",
+          contentSizeBytes = 12_000_000L,
+          durationSeconds = 120L,
+        ),
+      )
+    val filtered = PlaylistResolver.filterDownloadableVideoCandidates(mixedCandidates)
+    assertEquals(1, filtered.size)
+    assertEquals("https://cdn.example.com/feature_720p.mp4", filtered.first().url)
+
+    // Background engine transient retry classifier
+    assertTrue(
+      com.example.media.DownloadTransport.isRetryableFailure(
+        com.example.media.DownloadTransport.RetryableDownloadException(503, "Service Unavailable")
+      )
+    )
+    assertTrue(com.example.media.DownloadTransport.isRetryableFailure(java.net.SocketTimeoutException("timeout")))
+    assertFalse(com.example.media.DownloadTransport.isRetryableFailure(IllegalArgumentException("bad arg")))
+  }
+
+  @Test
+  fun `media sleep timer tracks selected duration and host permission reset isolates targets`() {
+    assertEquals("Graphite Ember", com.example.data.AppThemeMode.CYBER_OBSIDIAN.displayName)
+    assertEquals("Alabaster Paper", com.example.data.AppThemeMode.ZEN_LIGHT.displayName)
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+    val manager = com.example.media.MediaPlaybackManager(context, testScope)
+    manager.setSleepTimer(30)
+    assertEquals(30, manager.uiState.value.sleepTimerSelectedMinutes)
+    assertEquals(30 * 60_000L, manager.uiState.value.sleepTimerRemainingMs)
+    manager.setSleepTimer(null)
+    assertNull(manager.uiState.value.sleepTimerSelectedMinutes)
+    assertNull(manager.uiState.value.sleepTimerRemainingMs)
+    manager.release()
+
+    val bridge = com.example.browser.webview.TabPermissionBridge()
+    val noopCallbacks =
+      object : com.example.browser.TabWebCallbacks {
+        override fun onPageStarted(tabId: String, url: String) = Unit
+        override fun onPageFinished(tabId: String, url: String, title: String, loadTimeMs: Long, canGoBack: Boolean, canGoForward: Boolean) = Unit
+        override fun onProgressChanged(tabId: String, progress: Int) = Unit
+        override fun onTitleReceived(tabId: String, title: String) = Unit
+        override fun onTrackerBlocked(tabId: String, bytesSaved: Long) = Unit
+        override fun onMediaDetected(tabId: String, items: List<DetectedMediaItem>) = Unit
+        override fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String) = Unit
+        override fun onOpenNewTabRequested(url: String) = Unit
+        override fun onCreatePopupTabRequested(isIncognito: Boolean): String? = null
+        override fun onHttpsUpgradeFailed(tabId: String, failedHttpsUrl: String, fallbackHttpUrl: String, reason: String) = Unit
+        override fun onPublicProxyHttpWarning(tabId: String, httpUrl: String) = Unit
+        override fun onEnsureRuntimePermissions(types: Set<com.example.data.SitePermissionType>, onResult: (Boolean) -> Unit) = Unit
+        override fun onSitePermissionRequested(tabId: String, origin: String, host: String, isIncognito: Boolean, requestedTypes: Set<com.example.data.SitePermissionType>, onDecision: (Boolean, Boolean) -> Unit) = Unit
+        override fun onSitePermissionCanceled(tabId: String) = Unit
+        override fun onPersistSitePermission(host: String, type: com.example.data.SitePermissionType, granted: Boolean) = Unit
+        override fun onShowFullscreenView(view: android.view.View, callback: android.webkit.WebChromeClient.CustomViewCallback) = Unit
+        override fun onHideFullscreenView() = Unit
+        override fun onMainFrameNetworkError(tabId: String, errorCode: Int, description: String) = Unit
+        override fun onContextMenuRequested(tabId: String, target: com.example.data.WebContextMenuTarget) = Unit
+      }
+    bridge.recordDecision("tab-1", "meet.example.com", setOf(com.example.data.SitePermissionType.CAMERA), granted = true, isIncognito = true, callbacks = noopCallbacks)
+    bridge.recordDecision("tab-2", "meet.example.com", setOf(com.example.data.SitePermissionType.MICROPHONE), granted = true, isIncognito = true, callbacks = noopCallbacks)
+    bridge.recordDecision("tab-1", "other.example.com", setOf(com.example.data.SitePermissionType.CAMERA), granted = true, isIncognito = true, callbacks = noopCallbacks)
+
+    bridge.clearSessionPermissionsForHost("meet.example.com")
+    assertNull(bridge.lookupDecision("tab-1", "meet.example.com", com.example.data.SitePermissionType.CAMERA, isIncognito = true))
+    assertNull(bridge.lookupDecision("tab-2", "meet.example.com", com.example.data.SitePermissionType.MICROPHONE, isIncognito = true))
+    assertEquals(true, bridge.lookupDecision("tab-1", "other.example.com", com.example.data.SitePermissionType.CAMERA, isIncognito = true))
+  }
+
+  @Test
+  fun `session trace wipe clears caches and webview traces while preserving saved downloads`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val cacheFile = File(context.cacheDir, "session_cache.tmp").apply { writeText("cache") }
+    val internalDownload =
+      File(File(context.filesDir, "downloads").apply { mkdirs() }, "saved_movie.mp4").apply {
+        writeText("movie-bytes")
+      }
+    val extDownloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+    val extSavedDownload =
+      extDownloadsDir?.let { File(it, "kept_archive.zip").apply { writeText("zip-bytes") } }
+
+    DeviceTraceCleaner.wipeFileSystemTraces(context, preserveSavedDownloads = true)
+
+    assertFalse(cacheFile.exists())
+    assertTrue(internalDownload.exists())
+    if (extSavedDownload != null) {
+      assertTrue(extSavedDownload.exists())
+    }
+    internalDownload.delete()
+    extSavedDownload?.delete()
   }
 }

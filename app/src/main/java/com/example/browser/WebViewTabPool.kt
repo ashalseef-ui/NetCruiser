@@ -402,6 +402,7 @@ class WebViewTabPool(
 
   fun refreshSettings(settings: BrowserSettings) {
     currentSettings = settings
+    speedEngine.dataSaverEnabled = settings.liteModeEnabled
     webViews.forEach { (tabId, wv) ->
       val override = getSiteOverrideForUrl(currentUrls[tabId])
       applySettingsIfChanged(tabId, wv, tabId in incognitoTabIds, override)

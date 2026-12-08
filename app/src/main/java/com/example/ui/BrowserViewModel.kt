@@ -24,7 +24,6 @@ import com.example.data.DetectedMediaItem
 import com.example.data.DownloadItemEntity
 import com.example.data.MediaKind
 import com.example.data.SearchEngine
-import com.example.data.SocialAppShortcut
 import com.example.data.WebContextMenuTarget
 import com.example.media.MediaDownloader
 import com.example.media.MediaPlaybackManager
@@ -36,7 +35,6 @@ import com.example.ui.viewmodel.MediaSniffAndDownloadActions
 import com.example.ui.viewmodel.SiteControlActions
 import com.example.ui.viewmodel.SocialHubActions
 import com.example.ui.viewmodel.TabNavigationActions
-import com.example.vpn.DohProvider
 import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
 import com.example.vpn.VpnProxyCoordinator
@@ -164,16 +162,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       tabProvider = { tabId -> _tabs.value.firstOrNull { it.id == tabId } },
       updateTab = ::updateTab,
       onShowMessage = ::showMessage,
+      settingsProvider = { settings.value },
     )
 
   private val _sessionDataUsedBytes = MutableStateFlow(0L)
   val sessionDataUsedBytes: StateFlow<Long> = _sessionDataUsedBytes.asStateFlow()
-
-  private val _socialSidebarOpen = MutableStateFlow(false)
-  val socialSidebarOpen: StateFlow<Boolean> = _socialSidebarOpen.asStateFlow()
-
-  private val _socialApps = MutableStateFlow<List<SocialAppShortcut>>(emptyList())
-  val socialApps: StateFlow<List<SocialAppShortcut>> = _socialApps.asStateFlow()
 
   private val _hasSystemAutofill = MutableStateFlow(false)
   val hasSystemAutofill: StateFlow<Boolean> = _hasSystemAutofill.asStateFlow()
@@ -227,6 +220,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       activeTabProvider = { activeTab.value },
       tabByIdProvider = { tabId -> _tabs.value.firstOrNull { it.id == tabId } },
       updateTab = ::updateTab,
+      updateTabsForHost = ::updateTabsForHost,
       reloadTabById = navActions::reloadTabById,
       loadUrlInActiveEngine = navActions::loadUrlInActiveEngine,
       pendingSitePermissionPrompt = _pendingSitePermissionPrompt,
@@ -238,11 +232,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     SocialHubActions(
       app = app,
       webViewPool = webViewPool,
-      socialSidebarOpen = _socialSidebarOpen,
-      socialApps = _socialApps,
       hasSystemAutofill = _hasSystemAutofill,
       activeTabProvider = { activeTab.value },
-      onNavigate = { navigate(it) },
+      onCloseSheet = ::closeSheet,
       onShowMessage = ::showMessage,
     )
 
@@ -290,8 +282,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       withContext(Dispatchers.IO) {
         repository.initializeCleanSession()
         repository.preferences.ensureStartupVpnOffDefault()
+        mediaDownloader.recoverInterruptedDownloads()
       }
       val initialSettings = repository.settings.first()
+      speedEngine.dataSaverEnabled = initialSettings.liteModeEnabled
       vpnCoordinator.initializeOnStartup(initialSettings)
       delay(300L)
       if (_tabs.value.all { it.isSpeedDial }) {
@@ -416,7 +410,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     viewModelScope.launch {
       repository.addSpeedDial(normalized, title.ifBlank { normalized })
       _activeSheet.value = BrowserSheet.NONE
-      showMessage("Pinned to Speed Dial")
+      showMessage("Pinned to Start Page")
     }
   }
 
@@ -424,7 +418,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   fun wipeSessionCacheAndCookies() {
     webViewPool.wipeAllCacheAndCookies()
-    showMessage("Session cache and cookies wiped")
+    DeviceTraceCleaner.wipeWebViewTraces(app)
+    WebViewTabPool.clearMediaCompatBypassHosts()
+    WebViewTabPool.clearAdBlockPausedHosts()
+    webViewPool.syncAdBlockerScripts()
+    MediaSniffer.clearPlaybackContexts()
+    _tabs.update { list ->
+      list.map {
+        it.copy(
+          isMediaCompatBypassEnabled = false,
+          isAdBlockPausedForSite = false,
+          httpsWarning = null,
+        )
+      }
+    }
+    showMessage("Session cache, cookies & site bypasses wiped")
   }
 
   fun shareCurrentPage() {
@@ -489,6 +497,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun toggleLiteMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setLiteMode(enabled) } }
   fun toggleHttpsOnly(enabled: Boolean) { viewModelScope.launch { repository.preferences.setHttpsOnly(enabled) } }
   fun clearSitePermissions() {
+    webViewPool.permissionBridge.clearAllSessionPermissions()
     viewModelScope.launch {
       repository.clearAllSitePermissions()
       showMessage("Saved site permissions cleared")
@@ -504,7 +513,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   }
 
   fun setSearchEngine(engine: SearchEngine) { viewModelScope.launch { repository.preferences.setSearchEngine(engine) } }
-  fun cycleSearchEngine(step: Int) { setSearchEngine(settings.value.searchEngine.cycled(step)) }
   fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { repository.preferences.setThemeMode(mode) } }
 
   fun showMessage(msg: String) { _toastMessage.value = msg }
@@ -531,7 +539,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     playbackActions.openMediaUrlExternally(url, title, kind, pageUrl)
   fun shareUrl(url: String, title: String? = null) = playbackActions.shareUrl(url, title)
   fun playDetectedMedia(item: DetectedMediaItem) = playbackActions.playDetectedMedia(item)
+  fun playExternalMediaItem(item: DetectedMediaItem) = playbackActions.playExternalMediaItem(item)
   fun playLocalMediaUri(uri: Uri, title: String, isVideo: Boolean) = playbackActions.playLocalMediaUri(uri, title, isVideo)
+  fun playLocalMediaQueue(entries: List<Triple<Uri, String, Boolean>>) = playbackActions.playLocalMediaQueue(entries)
   fun playDownloadedFile(download: DownloadItemEntity) = playbackActions.playDownloadedFile(download)
   fun openInExternalPlayer(item: DetectedMediaItem) = playbackActions.openInExternalPlayer(item)
   fun openDownloadInExternalPlayer(download: DownloadItemEntity) = playbackActions.openDownloadInExternalPlayer(download)
@@ -565,7 +575,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun markPublicProxyWarned() = vpnCoordinator.markPublicProxyWarned()
   fun toggleAutoProxyOnLaunch(enabled: Boolean) = vpnCoordinator.toggleAutoProxyOnLaunch(enabled)
   fun toggleAutoProxyFailover(enabled: Boolean) = vpnCoordinator.toggleAutoProxyFailover(enabled)
-  fun toggleAutoDnsVpnOnLaunch(enabled: Boolean) = vpnCoordinator.toggleAutoDnsVpnOnLaunch(enabled)
   fun setProxyProtocolFilter(filter: ProxyProtocolFilter) = vpnCoordinator.setProxyProtocolFilter(filter)
   fun setProxyCountryFilter(countryCode: String) = vpnCoordinator.setProxyCountryFilter(countryCode)
   fun connectCustomProxy(rawAddress: String, protocol: String) = vpnCoordinator.connectCustomProxy(rawAddress, protocol)
@@ -576,9 +585,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun disconnectWireGuard(silent: Boolean = false) = vpnCoordinator.disconnectWireGuard(silent)
   fun toggleFreeAutoProxy() = vpnCoordinator.toggleFreeAutoProxy()
   fun prepareVpnConsentIntent(): Intent? = vpnCoordinator.prepareVpnConsentIntent()
-  fun startDnsVpnService() = vpnCoordinator.startDnsVpnService()
-  fun stopDnsVpn(silent: Boolean = false) = vpnCoordinator.stopDnsVpn(silent)
-  fun selectDohProvider(provider: DohProvider) = vpnCoordinator.selectDohProvider(provider)
   fun refreshExitIp() = vpnCoordinator.refreshExitIp()
   fun refreshPublicRelays() = vpnCoordinator.refreshPublicRelays()
   fun autoConnectFastestRelay(reloadActiveTab: Boolean = false, fastStartup: Boolean = false) =
@@ -587,16 +593,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun connectRelay(relay: PublicRelayNode, reloadActiveTab: Boolean = false) = vpnCoordinator.connectRelay(relay, reloadActiveTab)
   fun disconnectRelay() = vpnCoordinator.disconnectRelay()
 
-  // ---- Delegated Social Hub & Autofill ----
+  // ---- Delegated System Autofill ----
   fun refreshSocialAppStates() = socialActions.refreshSocialAppStates()
-  fun toggleSocialSidebar() = socialActions.toggleSocialSidebar()
-  fun closeSocialSidebar() = socialActions.closeSocialSidebar()
-  fun openSocialInBrowser(shortcut: SocialAppShortcut) = socialActions.openSocialInBrowser(shortcut)
-  fun launchInstalledSocialApp(shortcut: SocialAppShortcut) = socialActions.launchInstalledSocialApp(shortcut)
   fun triggerSocialAutofill() = socialActions.triggerSocialAutofill()
   fun openDeviceAutofillSettings() = socialActions.openDeviceAutofillSettings()
 
-  fun exitAndEraseAllData(onComplete: () -> Unit) {
+  fun exitAndEraseAllData(eraseAllSavedData: Boolean = false, onComplete: () -> Unit) {
     _activeSheet.value = BrowserSheet.NONE
     _findInPageVisible.value = false
     _isBrowserFullscreen.value = false
@@ -622,8 +624,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     viewModelScope.launch {
       withContext(NonCancellable + Dispatchers.IO) {
         vpnCoordinator.disconnectWireGuardBlocking()
-        runCatching { repository.wipeAllPersistedData() }
-        DeviceTraceCleaner.wipeFileSystemTraces(app)
+        if (eraseAllSavedData) {
+          runCatching { repository.wipeAllPersistedData() }
+          DeviceTraceCleaner.wipeFileSystemTraces(app, preserveSavedDownloads = false)
+        } else {
+          runCatching { repository.wipeSessionPersistedData() }
+          DeviceTraceCleaner.wipeFileSystemTraces(app, preserveSavedDownloads = true)
+        }
         speedEngine.clearNetworkPools()
       }
       onComplete()
@@ -641,6 +648,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   private fun updateTab(tabId: String, transform: (BrowserTabState) -> BrowserTabState) {
     _tabs.update { list -> list.map { if (it.id == tabId) transform(it) else it } }
+  }
+
+  private fun updateTabsForHost(host: String, transform: (BrowserTabState) -> BrowserTabState) {
+    if (host.isBlank()) return
+    _tabs.update { list ->
+      list.map { tab ->
+        if (!tab.isSpeedDial && WebViewTabPool.normalizeHostKey(tab.url) == host) {
+          transform(tab)
+        } else {
+          tab
+        }
+      }
+    }
   }
 
   override fun onCleared() {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -251,39 +252,55 @@ internal class SegmentedDownloader(
     segment: SegmentRange,
     onBytesWritten: suspend (Long) -> Unit,
   ) {
-    val startOffset = segment.startByte + segment.downloadedBytes
-    if (startOffset > segment.endByte) return
+    var writtenThisRun = 0L
+    var attempt = 0
+    while (true) {
+      coroutineContext.ensureActive()
+      val startOffset = segment.startByte + segment.downloadedBytes + writtenThisRun
+      if (startOffset > segment.endByte) return
 
-    val request: Request =
-      MediaSniffer.buildBrowserRequestBuilder(url, referer)
-        .header("Range", "bytes=$startOffset-${segment.endByte}")
-        .build()
+      try {
+        val request: Request =
+          MediaSniffer.buildBrowserRequestBuilder(url, referer)
+            .header("Range", "bytes=$startOffset-${segment.endByte}")
+            .build()
 
-    okHttpClient.newCall(request).execute().use { response ->
-      if (response.code != 206) {
-        throw IOException("Server did not honor byte range for segment ${segment.index} (${response.code})")
-      }
-      val body = response.body ?: throw IOException("Empty response body for segment ${segment.index}")
-      var remainingExpected = (segment.endByte - startOffset + 1L).coerceAtLeast(0L)
-      val buffer = ByteArray(16 * 1024)
+        okHttpClient.newCall(request).execute().use { response ->
+          if (response.code != 206) {
+            throw IOException("Server did not honor byte range for segment ${segment.index} (${response.code})")
+          }
+          val body = response.body ?: throw IOException("Empty response body for segment ${segment.index}")
+          var remainingExpected = (segment.endByte - startOffset + 1L).coerceAtLeast(0L)
+          val buffer = ByteArray(16 * 1024)
 
-      RandomAccessFile(targetFile, "rw").use { raf ->
-        raf.seek(startOffset)
-        body.byteStream().use { input ->
-          while (remainingExpected > 0L) {
-            coroutineContext.ensureActive()
-            val maxToRead = minOf(buffer.size.toLong(), remainingExpected).toInt()
-            val read = input.read(buffer, 0, maxToRead)
-            if (read == -1) break
-            raf.write(buffer, 0, read)
-            remainingExpected -= read.toLong()
-            onBytesWritten(read.toLong())
+          RandomAccessFile(targetFile, "rw").use { raf ->
+            raf.seek(startOffset)
+            body.byteStream().use { input ->
+              while (remainingExpected > 0L) {
+                coroutineContext.ensureActive()
+                val maxToRead = minOf(buffer.size.toLong(), remainingExpected).toInt()
+                val read = input.read(buffer, 0, maxToRead)
+                if (read == -1) break
+                raf.write(buffer, 0, read)
+                val delta = read.toLong()
+                remainingExpected -= delta
+                writtenThisRun += delta
+                onBytesWritten(delta)
+              }
+            }
+          }
+
+          if (remainingExpected > 0L) {
+            throw IOException("Segment ${segment.index} truncated with $remainingExpected bytes remaining")
           }
         }
-      }
-
-      if (remainingExpected > 0L) {
-        throw IOException("Segment ${segment.index} truncated with $remainingExpected bytes remaining")
+        return
+      } catch (cancel: CancellationException) {
+        throw cancel
+      } catch (io: IOException) {
+        if (attempt >= MAX_SEGMENT_RETRIES) throw io
+        attempt++
+        delay(SEGMENT_RETRY_BACKOFF_MS * attempt)
       }
     }
   }
@@ -324,7 +341,12 @@ internal class SegmentedDownloader(
           .put("etag", probe.etag.orEmpty())
           .put("lastModified", probe.lastModified.orEmpty())
           .put("segments", arr)
-      metaFile.writeText(root.toString())
+      val tmpFile = File(metaFile.parentFile, "${metaFile.name}.tmp")
+      tmpFile.writeText(root.toString())
+      if (!tmpFile.renameTo(metaFile)) {
+        metaFile.writeText(root.toString())
+        tmpFile.delete()
+      }
     }
   }
 
@@ -356,6 +378,8 @@ internal class SegmentedDownloader(
   companion object {
     const val DEFAULT_MAX_SEGMENTS = 8
     const val DEFAULT_MIN_SEGMENTED_BYTES = 1_048_576L // 1 MB
+    private const val MAX_SEGMENT_RETRIES = 2
+    private const val SEGMENT_RETRY_BACKOFF_MS = 450L
     private const val META_FLUSH_INTERVAL_BYTES = 131_072L // 128 KB
     private const val PROGRESS_REPORT_INTERVAL_BYTES = 65_536L // 64 KB
 
@@ -363,7 +387,9 @@ internal class SegmentedDownloader(
       File(targetFile.parentFile, "${targetFile.name}.segmeta")
 
     fun cleanupMetaFile(targetFile: File) {
-      runCatching { segMetaFileFor(targetFile).delete() }
+      val meta = segMetaFileFor(targetFile)
+      runCatching { meta.delete() }
+      runCatching { File(meta.parentFile, "${meta.name}.tmp").delete() }
     }
 
     fun readSavedProgressBytes(targetFile: File): Long? {

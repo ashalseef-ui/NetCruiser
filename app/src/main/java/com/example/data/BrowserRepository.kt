@@ -63,6 +63,9 @@ class BrowserRepository(
 
   suspend fun getDownloadById(id: Long): DownloadItemEntity? = downloadDao.getById(id)
 
+  suspend fun getActiveDownloadsSnapshot(): List<DownloadItemEntity> =
+    downloadDao.getActiveDownloadsSnapshot()
+
   suspend fun updateDownloadProgress(
     id: Long,
     downloaded: Long,
@@ -149,6 +152,11 @@ class BrowserRepository(
 
   suspend fun clearAllSiteSettings() {
     siteSettingDao.clearAll()
+  }
+
+  /** Clears ephemeral session-only records while preserving bookmarks, downloads, and preferences. */
+  suspend fun wipeSessionPersistedData() {
+    historyDao.clearAll()
   }
 
   suspend fun wipeAllPersistedData() {

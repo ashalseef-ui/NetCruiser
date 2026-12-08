@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,12 +40,11 @@ import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
 import com.example.data.SearchEngine
-import com.example.ui.components.formatCompactDataCounter
 import com.example.ui.theme.LocalVoltColors
 
 /**
- * Modal drawer-sheet housing quick page actions (Bookmark, Find, Desktop, Fullscreen, Share,
- * Privacy), saved bookmarks, appearance theme selector, Data Saver toggle, and search engine picker.
+ * Modal drawer-sheet housing quick page actions, saved bookmarks, Data Saver, appearance theme,
+ * and default search engine settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,13 +52,16 @@ fun LibrarySettingsSheet(
   activeTab: BrowserTabState,
   isBookmarked: Boolean,
   isBrowserFullscreen: Boolean,
-  sessionDataUsedBytes: Long,
   settings: BrowserSettings,
   bookmarks: List<BookmarkEntity>,
+  hasSystemAutofill: Boolean,
+  onForward: () -> Unit,
+  onNewPrivateTab: () -> Unit,
   onToggleBookmark: () -> Unit,
   onSharePage: () -> Unit,
   onOpenFindInPage: () -> Unit,
   onToggleDesktopMode: (Boolean) -> Unit,
+  onToggleSiteDesktop: () -> Unit,
   onToggleBrowserFullscreen: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
   onRequestExit: () -> Unit,
@@ -69,6 +70,8 @@ fun LibrarySettingsSheet(
   onToggleLiteMode: (Boolean) -> Unit,
   onSelectSearchEngine: (SearchEngine) -> Unit,
   onSelectThemeMode: (AppThemeMode) -> Unit,
+  onTriggerAutofill: () -> Unit,
+  onOpenAutofillSettings: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val voltColors = LocalVoltColors.current
@@ -84,41 +87,15 @@ fun LibrarySettingsSheet(
       modifier = Modifier.fillMaxWidth().heightIn(min = 440.dp, max = 690.dp).padding(bottom = 16.dp)
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Surface(
-          shape = RoundedCornerShape(100.dp),
-          color = voltColors.cardSurface,
-          border = BorderStroke(1.dp, voltColors.cardBorder),
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(100.dp))
-              .clickable {
-                onDismiss()
-                onOpenSecuritySheet()
-              }
-              .testTag("nav_data_usage_counter"),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Default.DataUsage,
-              contentDescription = null,
-              tint = voltColors.brandAccent,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = "Session ${formatCompactDataCounter(sessionDataUsedBytes)}",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-          }
-        }
+        Text(
+          text = "Browser Menu",
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface,
+        )
 
         Surface(
           shape = RoundedCornerShape(100.dp),
@@ -140,7 +117,7 @@ fun LibrarySettingsSheet(
           ) {
             Icon(
               imageVector = Icons.Default.PowerSettingsNew,
-              contentDescription = "Exit & Erase Everything",
+              contentDescription = "Exit & Erase",
               tint = MaterialTheme.colorScheme.error,
               modifier = Modifier.size(16.dp),
             )
@@ -158,10 +135,13 @@ fun LibrarySettingsSheet(
         isBookmarked = isBookmarked,
         isBrowserFullscreen = isBrowserFullscreen,
         settings = settings,
+        onForward = onForward,
+        onNewPrivateTab = onNewPrivateTab,
         onToggleBookmark = onToggleBookmark,
         onSharePage = onSharePage,
         onOpenFindInPage = onOpenFindInPage,
         onToggleDesktopMode = onToggleDesktopMode,
+        onToggleSiteDesktop = onToggleSiteDesktop,
         onToggleBrowserFullscreen = onToggleBrowserFullscreen,
         onOpenSecuritySheet = onOpenSecuritySheet,
         onDismiss = onDismiss,
@@ -179,7 +159,7 @@ fun LibrarySettingsSheet(
           modifier = Modifier.fillMaxWidth().padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          listOf("Bookmarks (${bookmarks.size})", "Engine & Theme").forEachIndexed { idx, label ->
+          listOf("Bookmarks (${bookmarks.size})", "Settings").forEachIndexed { idx, label ->
             val selected = selectedTab == idx
             Surface(
               shape = RoundedCornerShape(12.dp),
@@ -208,7 +188,18 @@ fun LibrarySettingsSheet(
 
       when (selectedTab) {
         0 -> LibraryBookmarksTab(bookmarks, onOpenUrl, onDeleteBookmark, onDismiss)
-        else -> LibrarySettingsTab(settings, onToggleLiteMode, onSelectThemeMode, onSelectSearchEngine)
+        else ->
+          LibrarySettingsTab(
+            settings = settings,
+            isViewingWebPage = !activeTab.isSpeedDial && activeTab.url.isNotBlank(),
+            hasSystemAutofill = hasSystemAutofill,
+            onToggleLiteMode = onToggleLiteMode,
+            onToggleDesktopMode = onToggleDesktopMode,
+            onSelectThemeMode = onSelectThemeMode,
+            onSelectSearchEngine = onSelectSearchEngine,
+            onTriggerAutofill = onTriggerAutofill,
+            onOpenAutofillSettings = onOpenAutofillSettings,
+          )
       }
     }
   }

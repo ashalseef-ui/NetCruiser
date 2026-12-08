@@ -7,15 +7,9 @@
         </trust-anchors>
     </base-config>
 
-    <!-- Enforce strict HTTPS-only transport on all internal VPN, DoH, WARP, and IP-check endpoints. -->
+    <!-- Enforce strict HTTPS-only transport on all internal WARP, IP-check, and proxy endpoints. -->
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">cloudflare-dns.com</domain>
         <domain includeSubdomains="true">cloudflareclient.com</domain>
-        <domain includeSubdomains="true">dns.mullvad.net</domain>
-        <domain includeSubdomains="true">dns.adguard-dns.com</domain>
-        <domain includeSubdomains="true">controld.com</domain>
-        <domain includeSubdomains="true">dns.quad9.net</domain>
-        <domain includeSubdomains="true">doh.dns.sb</domain>
         <domain includeSubdomains="true">api.ipify.org</domain>
         <domain includeSubdomains="false">1.1.1.1</domain>
         <domain includeSubdomains="true">proxylist.geonode.com</domain>

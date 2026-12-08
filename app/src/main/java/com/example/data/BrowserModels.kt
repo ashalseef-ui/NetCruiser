@@ -190,8 +190,8 @@ data class HttpsWarningState(
 )
 
 enum class AppThemeMode(val displayName: String) {
-  CYBER_OBSIDIAN("Cyber Obsidian"),
-  ZEN_LIGHT("Zen Light"),
+  CYBER_OBSIDIAN("Graphite Ember"),
+  ZEN_LIGHT("Alabaster Paper"),
 }
 
 data class BrowserSettings(
@@ -215,8 +215,6 @@ data class BrowserSettings(
   val hasSeenPublicProxyWarning: Boolean = false,
   val autoProxyOnLaunchEnabled: Boolean = false,
   val autoProxyFailoverEnabled: Boolean = true,
-  val autoDnsVpnOnLaunchEnabled: Boolean = false,
-  val preferredDohProvider: com.example.vpn.DohProvider = com.example.vpn.DohProvider.CLOUDFLARE,
   val searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
   val themeMode: AppThemeMode = AppThemeMode.CYBER_OBSIDIAN,
   val cumulativeTrackersBlocked: Long = 0L,
@@ -229,15 +227,6 @@ data class BrowserSettings(
       if (!ublockEnabled) 0
       else listOf(ublockOriginSolutionEnabled, ghosterySolutionEnabled, adblockSolutionEnabled).count { it }
 }
-
-data class SocialAppShortcut(
-  val id: String,
-  val name: String,
-  val packageName: String,
-  val webUrl: String,
-  val loginUrl: String,
-  val isInstalled: Boolean = false,
-)
 
 data class WebContextMenuTarget(
   val pageUrl: String = "",

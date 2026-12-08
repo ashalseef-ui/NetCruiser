@@ -30,7 +30,10 @@ internal object LegacyPlaylistParsers {
 
       val resolved =
         if (base != null) runCatching { base.resolve(line).toString() }.getOrNull() else line
-      if (resolved.isNullOrBlank() || !resolved.startsWith("http", ignoreCase = true)) {
+      if (resolved.isNullOrBlank() ||
+        !resolved.startsWith("http", ignoreCase = true) ||
+        MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(resolved, parent.sourcePageUrl)
+      ) {
         pendingTitle = null
         pendingDuration = null
         continue
@@ -89,7 +92,12 @@ internal object LegacyPlaylistParsers {
     return files.entries.mapNotNull { (indexKey, rawUrl) ->
       val resolved =
         if (base != null) runCatching { base.resolve(rawUrl).toString() }.getOrNull() else rawUrl
-      if (resolved.isNullOrBlank() || !resolved.startsWith("http", ignoreCase = true)) return@mapNotNull null
+      if (resolved.isNullOrBlank() ||
+        !resolved.startsWith("http", ignoreCase = true) ||
+        MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(resolved, parent.sourcePageUrl)
+      ) {
+        return@mapNotNull null
+      }
       val entryTitle = titles[indexKey]?.takeIf { it.isNotBlank() } ?: parent.title
       val classified =
         MediaSniffer.classifyUrl(resolved, parent.sourcePageUrl, entryTitle)
@@ -120,7 +128,12 @@ internal object LegacyPlaylistParsers {
       val rawLoc = locRegex.find(body)?.groupValues?.getOrNull(1)?.trim() ?: return@mapNotNull null
       val resolved =
         if (base != null) runCatching { base.resolve(rawLoc).toString() }.getOrNull() else rawLoc
-      if (resolved.isNullOrBlank() || !resolved.startsWith("http", ignoreCase = true)) return@mapNotNull null
+      if (resolved.isNullOrBlank() ||
+        !resolved.startsWith("http", ignoreCase = true) ||
+        MediaSniffer.isLikelyAdOrThumbnailOrPreviewUrl(resolved, parent.sourcePageUrl)
+      ) {
+        return@mapNotNull null
+      }
       val title = titleRegex.find(body)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() } ?: parent.title
       val durSec = durRegex.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { it / 1000L }?.takeIf { it > 0L }
       val classified =

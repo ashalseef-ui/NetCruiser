@@ -3,7 +3,6 @@ package com.example.vpn
 import android.app.Application
 import android.content.Intent
 import android.net.VpnService
-import androidx.core.content.ContextCompat
 import com.example.browser.VoltSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
@@ -12,10 +11,8 @@ import com.example.vpn.coordinator.RelayTunnelController
 import com.example.vpn.coordinator.WireGuardTunnelController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -57,24 +54,13 @@ class VpnProxyCoordinator(
       scope = scope,
       settingsFlow = settingsFlow,
       stateFlow = _vpnRelayState,
-      onStopDnsVpn = { silent -> stopDnsVpn(silent) },
       onRefreshExitIp = { relayController.refreshExitIp() },
       onStopAllWebViewLoads = onStopAllWebViewLoads,
       onKillSwitchBlockingChanged = onKillSwitchBlockingChanged,
       onShowMessage = onShowMessage,
     )
 
-  val vpnState: StateFlow<VpnTunnelState> =
-    combine(_vpnRelayState, VoltVpnService.runtimeStats) { local, runtime ->
-        local.copy(
-          isDnsVpnActive = runtime.isRunning,
-          activeDohProvider = if (runtime.isRunning) runtime.activeProvider else local.activeDohProvider,
-          queriesEncrypted = runtime.queriesEncrypted,
-          lastDnsLatencyMs = runtime.lastLatencyMs,
-          statusMessage = runtime.errorMessage ?: local.statusMessage,
-        )
-      }
-      .stateIn(scope, SharingStarted.Eagerly, VpnTunnelState())
+  val vpnState: StateFlow<VpnTunnelState> = _vpnRelayState.asStateFlow()
 
   fun syncSavedConfigs(currentSettings: BrowserSettings) {
     val decryptFailed = currentSettings.warpConfigDecryptFailed || currentSettings.customWgConfigDecryptFailed
@@ -98,7 +84,6 @@ class VpnProxyCoordinator(
     val decryptFailed = initialSettings.warpConfigDecryptFailed || initialSettings.customWgConfigDecryptFailed
     _vpnRelayState.update {
       it.copy(
-        activeDohProvider = initialSettings.preferredDohProvider,
         hasSavedWarpConfig = initialSettings.savedWarpConf.isNotBlank(),
         hasSavedCustomWgConf = initialSettings.savedCustomWgConf.isNotBlank(),
         warpConfigDecryptFailed = initialSettings.warpConfigDecryptFailed,
@@ -128,9 +113,6 @@ class VpnProxyCoordinator(
       }
     }
 
-    if (!startedWireGuardOnBoot && initialSettings.autoDnsVpnOnLaunchEnabled && VpnService.prepare(app) == null) {
-      startDnsVpnService()
-    }
     if (!startedWireGuardOnBoot && initialSettings.autoProxyOnLaunchEnabled) {
       autoConnectFastestRelay(fastStartup = true)
     }
@@ -153,10 +135,6 @@ class VpnProxyCoordinator(
 
   fun toggleAutoProxyFailover(enabled: Boolean) {
     scope.launch { repository.preferences.setAutoProxyFailover(enabled) }
-  }
-
-  fun toggleAutoDnsVpnOnLaunch(enabled: Boolean) {
-    scope.launch { repository.preferences.setAutoDnsVpnOnLaunch(enabled) }
   }
 
   fun setProxyProtocolFilter(filter: ProxyProtocolFilter) {
@@ -191,43 +169,6 @@ class VpnProxyCoordinator(
 
   fun prepareVpnConsentIntent(): Intent? = VpnService.prepare(app)
 
-  fun startDnsVpnService() {
-    scope.launch {
-      wireGuardController.disconnectBeforeStartingDnsVpn()
-      if (_vpnRelayState.value.isKillSwitchTripped) {
-        onKillSwitchBlockingChanged(false)
-        relayManager.clearWebViewProxy {}
-        speedEngine.setActiveProxy(null)
-        _vpnRelayState.update { it.copy(isKillSwitchTripped = false) }
-      }
-      val provider = _vpnRelayState.value.activeDohProvider
-      val intent =
-        Intent(app, VoltVpnService::class.java).apply {
-          action = VoltVpnService.ACTION_START
-          putExtra(VoltVpnService.EXTRA_DOH_PROVIDER, provider.name)
-        }
-      ContextCompat.startForegroundService(app, intent)
-      onShowMessage("Encrypted DNS VPN active (${provider.displayName})")
-    }
-  }
-
-  fun stopDnsVpn(silent: Boolean = false) {
-    val intent =
-      Intent(app, VoltVpnService::class.java).apply {
-        action = VoltVpnService.ACTION_STOP
-      }
-    app.startService(intent)
-    if (!silent) onShowMessage("Encrypted DNS VPN disconnected")
-  }
-
-  fun selectDohProvider(provider: DohProvider) {
-    _vpnRelayState.update { it.copy(activeDohProvider = provider) }
-    scope.launch { repository.preferences.setPreferredDohProvider(provider) }
-    if (VoltVpnService.runtimeStats.value.isRunning) {
-      startDnsVpnService()
-    }
-  }
-
   fun refreshExitIp() = relayController.refreshExitIp()
 
   fun refreshPublicRelays() = relayController.refreshPublicRelays()
@@ -247,12 +188,6 @@ class VpnProxyCoordinator(
     wireGuardController.markExpectedDisconnect()
     wireGuardController.stopStatsPolling()
     onKillSwitchBlockingChanged(false)
-    if (VoltVpnService.runtimeStats.value.isRunning) {
-      runCatching {
-        app.startService(Intent(app, VoltVpnService::class.java).apply { action = VoltVpnService.ACTION_STOP })
-      }
-      runCatching { app.stopService(Intent(app, VoltVpnService::class.java)) }
-    }
     speedEngine.setActiveProxy(null)
     relayManager.clearWebViewProxy {}
     relayController.clearSkippedRelays()

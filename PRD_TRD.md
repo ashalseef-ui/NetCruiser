@@ -14,16 +14,16 @@
 ### 1.1 Product Vision & Executive Summary
 **NetCruiser** is a privacy-first, high-speed Android web browser engineered for distraction-free browsing, native media extraction/playback, and built-in multi-layer network privacy—all wrapped in an architectural **Cyber Obsidian** (dark) and **Zen Light** (light) interface.
 
-Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard / Proxy / Encrypted DNS-over-HTTPS (DoH)** network layer, an active-on-startup **uBlock Origin** content/cosmetic/scriptlet filter engine (`UBlockEngine`), strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
+Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard & Web Proxy** network layer, an active-on-startup **uBlock Origin** content/cosmetic/scriptlet filter engine (`UBlockEngine`), strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
 
-> **Content Filtering:** NetCruiser uses a single unified **uBlock Origin**–compatible filtering engine (`com.example.browser.ublock`) enabled automatically at startup, parsing ABP/uBO filter lists (`assets/ublock/ublock_core_filters.txt` + custom My Filters rules), `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic hiding, and `##+js(...)` scriptlets. Bandwidth & privacy controls are complemented by **Lite Data Saver**, **HTTPS-Only Mode**, **Encrypted DoH DNS**, **Private Tab isolation**, and **Exit & Erase**.
+> **Content Filtering:** NetCruiser uses a single unified **uBlock Origin**–compatible filtering engine (`com.example.browser.ublock`) enabled automatically at startup, parsing ABP/uBO filter lists (`assets/ublock/ublock_core_filters.txt` + custom My Filters rules), `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic hiding, and `##+js(...)` scriptlets. Bandwidth & privacy controls are complemented by **Lite Data Saver**, **HTTPS-Only Mode**, **Private Tab isolation**, and **Exit & Erase**.
 
 ---
 
 ### 1.2 Target Personas & Core Use Cases
 1. **Privacy-Conscious Mobile Users**
    - Browse in isolated Private Tabs (`LOAD_NO_CACHE`, separate WebView profiles/cookies).
-   - Route traffic through Cloudflare WARP, custom WireGuard `.conf` tunnels, encrypted DoH DNS, or HTTP/SOCKS5 relays without leaving the browser.
+   - Route traffic through Cloudflare WARP, custom WireGuard `.conf` tunnels, or HTTP/SOCKS5 relays without leaving the browser.
    - Wipe all traces (tabs, caches, cookies, downloads/temp data, active tunnels) in one action via **Exit & Erase**.
 2. **Media Collectors & Streamers**
    - Automatically detect playable or downloadable video, audio, HLS (`.m3u8`), and DASH (`.mpd`) streams while browsing.
@@ -54,10 +54,9 @@ Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-
 - **Downloading:** Executes HTTP/S and adaptive downloads through a persistent `WorkManager` queue (`dataSync` foreground service) with up to 8 concurrent HTTP `Range` streams (`SegmentedDownloader` + `.segmeta` chunk checkpoints) for large range-capable files, single-stream `206 Partial Content` resume fallback, `data:` payload decoding, and Media3 `Transformer` `.mp4` remuxing for HLS/DASH streams.
 - **Site Media Compatibility Bypass:** Per-site toggle in Privacy & Security controls for sites requiring relaxed compatibility handling.
 
-#### FR-4: Network & Tunnel (`WireGuard`, `Web Proxy`, `Encrypted DNS`)
+#### FR-4: Network & Tunnel (`WireGuard` & `Web Proxy`)
 - **WireGuard VPN:** Supports experimental one-tap Cloudflare WARP registration as well as importing custom `.conf` profiles. Includes a browser-level **Kill Switch** ("Block traffic if VPN drops", off by default) that halts WebView network loads via a dead proxy override until recovery or user toggle, plus explicit UI guidance that system-level Always-on lockdown must be configured in Android Settings.
 - **Web Proxy Relays:** Scans public HTTP/HTTPS/SOCKS5 relay lists (e.g., GeoNode, ProxyScrape, TheSpeedX) with DE/IN priority filtering, latency/reachability probing, auto-failover, and custom authenticated proxy entry. Displays a mandatory security notice on first public relay connection and warns before sending plain-HTTP main-frame navigations through public relays.
-- **Encrypted DNS (DoH VPN):** Local Android `VpnService` intercepting DNS queries and resolving them over HTTPS across 9 selectable providers (Cloudflare, Cloudflare Malware Shield, Mullvad AdBlock, Mullvad Unfiltered, AdGuard DNS, Control D Anti-Tracker/Unfiltered, Quad9, DNS.SB).
 
 #### FR-5: Security, Site Permissions & Data Controls
 - **HTTPS-Only Mode:** Opt-in toggle (off by default) that upgrades `http://` main-frame requests to `https://` and presents an actionable fallback warning page ("Continue anyway") if HTTPS fails.
@@ -90,7 +89,7 @@ NetCruiser follows a modular **MVVM** architecture with unidirectional `StateFlo
 | `com.example.browser` | `VoltSpeedEngine`, `WebViewTabPool` + `webview/*`, `ublock/*` (`UBlockEngine`, `UBlockFilterParser`, `UBlockRuleSet`, `UBlockScriptlets`), `MediaSniffer`, `PlaylistResolver` + `media/*`, `MediaSnifferCoordinator`, `VoltDataSaver`, `DeviceTraceCleaner`, `SocialHubHelper`, `WebContextTargetResolver` | WebView lifecycle & LRU pooling, permission bridge, uBlock Origin rules/surrogates/scriptlets, Data Saver interception, JS bridge & playlist/DOM sniffers, social autofill helpers, trace erasure |
 | `com.example.data` | `AppDatabase`, `BrowserDaos`, `RoomEntities`, `BrowserRepository`, `VoltPreferences`, `SecureConfigCipher`, `BrowserModels` | Room SQLite persistence (`v3`), Jetpack DataStore preferences, AES-256-GCM Keystore encryption, domain models |
 | `com.example.media` | `MediaPlaybackManager`, `VoltMediaService`, `MediaDownloader` (`DownloadFileNaming`, `DownloadTransport`), `MediaDownloadWorker`, `SegmentedDownloader`, `AdaptiveStreamExporter`, `DataUrlDecoder`, `MediaExportHelper` | Media3 ExoPlayer playback, `MediaSessionService` foreground service, WorkManager download queue, 8-stream segmented HTTP Range downloader, Media3 `Transformer` export, MediaStore/SAF export |
-| `com.example.vpn` | `VpnProxyCoordinator` + `coordinator/*`, `WireGuardManager`, `PublicRelayManager` + `relay/*`, `VoltVpnService`, `VpnModels` | WireGuard `GoBackend` orchestration, Kill Switch enforcement, proxy relay discovery/probing, IPv4 DNS-to-DoH TUN codec |
+| `com.example.vpn` | `VpnProxyCoordinator` + `coordinator/*`, `WireGuardManager`, `PublicRelayManager` + `relay/*`, `VpnModels` | WireGuard `GoBackend` orchestration, Kill Switch enforcement, proxy relay discovery/probing |
 | `com.example.ui` | `BrowserViewModel` + `viewmodel/*`, `BrowserUiState`, `VoltBrowserScreen`, `BrowserSheetHost`, `BrowserNavigationRail`, `BrowserOverlays`, `ui/theme/*`, `ui/components/*`, `ui/screens/{home,tabs,media,vpn,security,settings,social,common}/*` | Feature-modular Jetpack Compose Material 3 UI, ViewModel action delegates, adaptive layouts, gesture & sheet overlays |
 
 ---
@@ -141,7 +140,7 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
     3. **Public Relay Plain-HTTP Guard:** If routing over an unauthenticated public relay and host is not bypassed, emits `WarnPublicProxyHttp` before transmitting cleartext HTTP.
 - **Network Security Config (`res/xml/network_security_config.xml`):**
   - Allows general browser HTTP/HTTPS using **system CAs only** (`<certificates src="system" />`).
-  - Explicitly forbids cleartext (`cleartextTrafficPermitted="false"`) for all internal DoH, Cloudflare WARP, IP-check (`api.ipify.org`), and proxy directory endpoints.
+  - Explicitly forbids cleartext (`cleartextTrafficPermitted="false"`) for all internal Cloudflare WARP, IP-check (`api.ipify.org`), and proxy directory endpoints.
 - **Per-Site Permissions:**
   - Handles `WebChromeClient.onPermissionRequest` (Camera, Microphone, Protected Media) and `onGeolocationPermissionsShowPrompt`.
   - Standard tabs check Room (`SitePermissionEntity`); Private tabs consult only ephemeral `sessionSitePermissions` and never persist grants.
@@ -154,7 +153,7 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - `site_permissions`: composite PK `(host, permissionType)`, `granted`, `updatedAt`.
   - `site_settings`: `host` (PK), `jsEnabled`, `desktopMode`, `updatedAt`.
 - **DataStore (`VoltPreferences`):**
-  - Persists boolean feature flags, theme mode, search engine, DoH provider, proxy failover/launch flags, encrypted WireGuard configs, decrypt-failure flags, and cumulative session telemetry.
+  - Persists boolean feature flags, theme mode, search engine, proxy failover/launch flags, encrypted WireGuard configs, decrypt-failure flags, and cumulative session telemetry.
 
 #### 2.3.4 Media Playback & Download Pipeline (`media/`)
 - **Playback:** `MediaPlaybackManager` binds `ExoPlayer` configured with `OkHttpDataSource.Factory` (injecting per-stream `Referer`, `Origin`, and `User-Agent` from `MediaSniffer.registerPlaybackContext`), attaches to `VoltMediaService` (`foregroundServiceType="mediaPlayback"`), and updates Android 12+ `PictureInPictureParams.setAutoEnterEnabled` in `MainActivity`.
@@ -164,13 +163,11 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - `data:` URLs are base64/URL-decoded locally via `DataUrlDecoder`.
   - Adaptive HLS/DASH streams are transformed/remuxed to `.mp4` locally using `AdaptiveStreamExporter` (Media3 `Transformer` + `ExoPlayerAssetLoader`) with live progress tracking.
 
-#### 2.3.5 VPN, WireGuard, Proxy & DoH (`vpn/`)
+#### 2.3.5 VPN, WireGuard & Proxy (`vpn/`)
 - **WireGuard (`WireGuardManager`):**
   - Wraps `com.wireguard.android.backend.GoBackend`.
   - `buildWarpConfigString()` enforces `AllowedIPs = 0.0.0.0/0, ::/0` to prevent IPv6 tunnel bypass leaks.
   - Exposes `tunnelUpFlow` observed by `VpnProxyCoordinator`; unexpected drops while `wireGuardKillSwitchEnabled == true` engage WebView load stopping and a dead local proxy override via `androidx.webkit.ProxyController`, updating `isKillSwitchTripped`.
-- **Encrypted DNS VPN (`VoltVpnService`):**
-  - Implements `VpnService` (`foregroundServiceType="specialUse"`), reads raw IPv4 packets from `tunInterface`, parses UDP port 53 queries (`DnsPacketCodec.parseIpv4UdpDnsQuery`), executes `application/dns-message` POST requests to the selected `DohProvider` over a `protect()`-ed `OkHttpClient`, caches responses in a volatile 256-entry in-memory LRU cache (TTL clamped 5–3600s, wiped on stop/destroy), and writes swapped-header IPv4/UDP responses back to the TUN descriptor.
 - **Public & Private Proxy Relays (`PublicRelayManager`):**
   - Aggregates and probes HTTP/SOCKS5 candidates concurrently, supports authenticated private proxies (`username`/`password`), and coordinates `ProxyController` + `VoltSpeedEngine.setActiveProxy(...)`.
 
@@ -194,4 +191,4 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
 - **Continuous Integration (`.github/workflows/android.yml`):**
   - Runs on `push` and `pull_request` to `main`/`master` using Temurin JDK 17 (`gradle/actions/setup-gradle@v4`), executing `./gradlew :app:testDebugUnitTest :app:lintDebug`.
 - **Automated Test Suite (`app/src/test/java/com/example/`):**
-  - Covers `MediaSniffer` stream classification, `VoltSpeedEngine` URL/search normalization and UA substitution, `DnsPacketCodec` IPv4/UDP DNS parsing and response construction, `PublicRelayManager` feed parsing, `VoltDataSaver` image/font detection and 1x1 GIF responses, `SecureConfigCipher` AES-GCM encryption/decryption roundtrips and failure semantics, `WireGuardManager` IPv4+IPv6 `AllowedIPs` validation, and `Formatters`.
+  - Covers `MediaSniffer` stream classification, `VoltSpeedEngine` URL/search normalization and UA substitution, `PublicRelayManager` feed parsing, `VoltDataSaver` image/font detection and 1x1 GIF responses, `SecureConfigCipher` AES-GCM encryption/decryption roundtrips and failure semantics, `WireGuardManager` IPv4+IPv6 `AllowedIPs` validation, and `Formatters`.
