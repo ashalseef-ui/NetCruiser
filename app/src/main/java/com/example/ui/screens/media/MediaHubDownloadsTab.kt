@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.media
 
 import android.os.Build
 import androidx.compose.foundation.BorderStroke

@@ -7,9 +7,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.browser.DeviceTraceCleaner
 import com.example.browser.MediaSniffer
 import com.example.browser.PlaylistResolver
-import com.example.browser.TurboShield
 import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
+import com.example.browser.ublock.UBlockEngine
 import com.example.data.DetectedMediaItem
 import com.example.data.MediaKind
 import com.example.data.SearchEngine
@@ -42,60 +42,89 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `turbo shield ad remover blocks ads trackers popunders returns surrogates and prevents false positives`() {
+  fun `ublock origin engine enabled on startup parses filter syntax blocks ads strips params returns surrogates and prevents false positives`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UBlockEngine.initialize(context)
+    UBlockEngine.updateCustomRules("")
+
     val settings = com.example.data.BrowserSettings()
-    assertEquals(com.example.data.AdBlockerType.ADGUARD, settings.adBlockerType)
-    assertTrue(settings.turboShieldEnabled)
+    assertTrue(settings.ublockEnabled)
+    val stats = UBlockEngine.getStats()
+    assertTrue(stats.totalRules > 150)
+    assertTrue(stats.networkRules > 100)
+    assertTrue(stats.cosmeticRules > 30)
+    assertTrue(stats.scriptletRules > 5)
 
-    // Core ad networks & trackers blocked
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")))
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://www.google-analytics.com/analytics.js"), com.example.data.AdBlockerType.STANDARD))
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://analytics.tiktok.com/i18n/pixel/events.js"), com.example.data.AdBlockerType.ADGUARD))
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://consent.cookiebot.com/uc.js"), com.example.data.AdBlockerType.STRICT))
+    // Core ad networks, trackers, and consent annoyances blocked
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.google-analytics.com/analytics.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://analytics.tiktok.com/i18n/pixel/events.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://consent.cookiebot.com/uc.js"), "https://news.example.com"))
 
-    // OFF mode disables blocking
-    assertFalse(TurboShield.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), com.example.data.AdBlockerType.OFF))
-    assertNull(TurboShield.documentStartScript(com.example.data.AdBlockerType.OFF))
-    assertNull(TurboShield.cosmeticFilterScript(com.example.data.AdBlockerType.OFF))
+    // Disabled state turns off blocking & scripts
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), enabled = false))
+    assertNull(UBlockEngine.documentStartScript(enabled = false))
+    assertNull(UBlockEngine.cosmeticFilterScript(enabled = false))
 
-    // Safe allowlisted content & legitimate paths (no false positives on 'adobe', 'download', 'header', normal video)
-    assertFalse(TurboShield.shouldBlock(Uri.parse("https://en.wikipedia.org/wiki/Android")))
-    assertFalse(TurboShield.shouldBlock(Uri.parse("https://github.com/example/download/header_badge")))
-    assertFalse(TurboShield.shouldBlock(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ")))
-    assertFalse(TurboShield.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&itag=22")))
+    // Safe allowlisted content & legitimate paths (no false positives on normal sites or YouTube playback)
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://en.wikipedia.org/wiki/Android"), "https://en.wikipedia.org"))
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://github.com/example/download/header_badge"), "https://github.com"))
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "https://www.youtube.com"))
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&itag=22"), "https://www.youtube.com"))
 
     // Targeted video ad endpoints ARE blocked without breaking playback
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1")))
-    assertTrue(TurboShield.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&adformat=15_2_1")))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1"), "https://www.youtube.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&adformat=15_2_1"), "https://www.youtube.com"))
 
     // Popunder & redirect navigation blocking
-    assertTrue(TurboShield.isNavigationAdBlocked(Uri.parse("https://serve.popads.net/c?id=1"), com.example.data.AdBlockerType.ADGUARD, isMainFrame = true))
-    assertFalse(TurboShield.isNavigationAdBlocked(Uri.parse("https://en.wikipedia.org/wiki/Kotlin"), com.example.data.AdBlockerType.ADGUARD, isMainFrame = true))
+    assertTrue(UBlockEngine.isNavigationAdBlocked(Uri.parse("https://serve.popads.net/c?id=1"), isMainFrame = true))
+    assertFalse(UBlockEngine.isNavigationAdBlocked(Uri.parse("https://en.wikipedia.org/wiki/Kotlin"), isMainFrame = true))
 
-    // MIME-aware surrogates
-    val jsResp = TurboShield.blockedResponseForRequest(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"))
+    // Custom user rules: block + exception override + $important precedence
+    UBlockEngine.updateCustomRules(
+      listOf(
+        "||custom-tracker.example.net^",
+        "@@||allowed-partner.example.org^${'$'}document",
+        "||forced-block.example.org^${'$'}important",
+        "@@||forced-block.example.org^",
+      ).joinToString("\n")
+    )
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://custom-tracker.example.net/beacon.js"), "https://news.example.com"))
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://doubleclick.net/pixel"), "https://allowed-partner.example.org/home"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://forced-block.example.org/ad.js"), "https://news.example.com"))
+    UBlockEngine.updateCustomRules("")
+
+    // $removeparam tracking query stripping
+    assertEquals(
+      "https://article.example.com/post?id=42",
+      UBlockEngine.stripTrackingParams("https://article.example.com/post?id=42&fbclid=xyz&utm_source=social"),
+    )
+
+    // MIME-aware CORS surrogates
+    val jsResp = UBlockEngine.blockedResponseForRequest(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"))
     assertEquals("application/javascript", jsResp.mimeType)
     assertEquals("*", jsResp.responseHeaders["Access-Control-Allow-Origin"])
     val jsBody = jsResp.data.readBytes().decodeToString()
     assertTrue(jsBody.contains("adsbygoogle"))
     assertTrue(jsBody.contains("googletag"))
 
-    val gifResp = TurboShield.blockedResponseForRequest(Uri.parse("https://pixel.facebook.com/tr?id=123"), mapOf("Accept" to "image/webp,*/*"))
+    val gifResp = UBlockEngine.blockedResponseForRequest(Uri.parse("https://pixel.facebook.com/tr?id=123"), mapOf("Accept" to "image/webp,*/*"))
     assertEquals("image/gif", gifResp.mimeType)
 
-    val vastResp = TurboShield.blockedResponseForRequest(Uri.parse("https://ads.example.com/vast.xml"))
+    val vastResp = UBlockEngine.blockedResponseForRequest(Uri.parse("https://ads.example.com/vast.xml"))
     assertEquals("application/xml", vastResp.mimeType)
     assertTrue(vastResp.data.readBytes().decodeToString().contains("<VAST"))
 
-    // Document-start & cosmetic scripts generated properly
-    val docScript = TurboShield.documentStartScript(com.example.data.AdBlockerType.STEALTH, setOf("trusted.example.com"))
+    // Document-start scriptlets & cosmetic rules generated properly
+    val docScript = UBlockEngine.documentStartScript(enabled = true, pageUrl = "https://www.youtube.com/watch?v=1", pausedHosts = setOf("trusted.example.com"))
     assertNotNull(docScript)
     assertTrue(docScript!!.contains("trusted.example.com"))
     assertTrue(docScript.contains("globalPrivacyControl"))
-    assertNotNull(TurboShield.cosmeticFilterScript(com.example.data.AdBlockerType.ADGUARD))
-    assertNotNull(TurboShield.cosmeticFilterScript(com.example.data.AdBlockerType.STRICT))
+    assertTrue(docScript.contains("__uboInstallJsonPrune"))
+    assertNotNull(UBlockEngine.cosmeticFilterScript(enabled = true, pageUrl = "https://news.example.com"))
+    assertNull(UBlockEngine.cosmeticFilterScript(enabled = true, pageUrl = "https://trusted.example.com/page", pausedHosts = setOf("trusted.example.com")))
 
-    // Per-host Ad Remover pause registry
+    // Per-host uBlock Origin pause registry
     WebViewTabPool.clearAdBlockPausedHosts()
     assertFalse(WebViewTabPool.isHostAdBlockPaused("https://news.example.com/article"))
     WebViewTabPool.setHostAdBlockPaused("https://www.news.example.com/article", true)

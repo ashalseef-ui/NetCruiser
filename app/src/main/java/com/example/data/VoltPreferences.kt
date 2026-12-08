@@ -17,8 +17,11 @@ private val Context.voltDataStore by preferencesDataStore(name = "volt_browser_p
 class VoltPreferences(private val context: Context) {
 
   private object Keys {
-    val TURBO_SHIELD = booleanPreferencesKey("turbo_shield_enabled")
-    val AD_BLOCKER_TYPE = stringPreferencesKey("ad_blocker_type")
+    val UBLOCK_ENABLED = booleanPreferencesKey("ublock_enabled")
+    val UBLOCK_CUSTOM_FILTERS = stringPreferencesKey("ublock_custom_filters")
+    val UBLOCK_STARTUP_MIGRATED = booleanPreferencesKey("ublock_startup_default_v1")
+    val LEGACY_TURBO_SHIELD = booleanPreferencesKey("turbo_shield_enabled")
+    val LEGACY_AD_BLOCKER_TYPE = stringPreferencesKey("ad_blocker_type")
     val LITE_MODE = booleanPreferencesKey("lite_mode_enabled")
     val HTTPS_ONLY = booleanPreferencesKey("https_only_enabled")
     val DARK_WEB = booleanPreferencesKey("dark_web_enabled")
@@ -57,16 +60,6 @@ class VoltPreferences(private val context: Context) {
       val wgModeName = prefs[Keys.PREFERRED_WG_MODE] ?: WireGuardMode.WARP_FREE.name
       val wgMode =
         WireGuardMode.entries.firstOrNull { it.name == wgModeName } ?: WireGuardMode.WARP_FREE
-      val legacyShield = prefs[Keys.TURBO_SHIELD]
-      val blockerName = prefs[Keys.AD_BLOCKER_TYPE]
-      val blockerType =
-        when {
-          blockerName != null ->
-            AdBlockerType.entries.firstOrNull { it.name == blockerName } ?: AdBlockerType.ADGUARD
-          legacyShield != null ->
-            if (legacyShield) AdBlockerType.ADGUARD else AdBlockerType.OFF
-          else -> AdBlockerType.ADGUARD
-        }
       val rawWarp = prefs[Keys.SAVED_WARP_CONF].orEmpty()
       val decryptedWarp = if (rawWarp.isBlank()) "" else SecureConfigCipher.decrypt(rawWarp)
       val rawCustomWg = prefs[Keys.SAVED_CUSTOM_WG_CONF].orEmpty()
@@ -74,8 +67,8 @@ class VoltPreferences(private val context: Context) {
         if (rawCustomWg.isBlank()) "" else SecureConfigCipher.decrypt(rawCustomWg)
 
       BrowserSettings(
-        turboShieldEnabled = blockerType != AdBlockerType.OFF,
-        adBlockerType = blockerType,
+        ublockEnabled = prefs[Keys.UBLOCK_ENABLED] ?: true,
+        ublockCustomFilters = prefs[Keys.UBLOCK_CUSTOM_FILTERS].orEmpty(),
         liteModeEnabled = prefs[Keys.LITE_MODE] ?: false,
         httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: false,
         darkWebEnabled = prefs[Keys.DARK_WEB] ?: true,
@@ -102,15 +95,16 @@ class VoltPreferences(private val context: Context) {
       )
     }
 
-  suspend fun setAdBlockerType(type: AdBlockerType) {
+  suspend fun setUBlockEnabled(enabled: Boolean) {
     context.voltDataStore.edit {
-      it[Keys.AD_BLOCKER_TYPE] = type.name
-      it[Keys.TURBO_SHIELD] = type != AdBlockerType.OFF
+      it[Keys.UBLOCK_ENABLED] = enabled
     }
   }
 
-  suspend fun setTurboShield(enabled: Boolean) {
-    setAdBlockerType(if (enabled) AdBlockerType.ADGUARD else AdBlockerType.OFF)
+  suspend fun setUBlockCustomFilters(rulesText: String) {
+    context.voltDataStore.edit {
+      it[Keys.UBLOCK_CUSTOM_FILTERS] = rulesText
+    }
   }
 
   suspend fun setLiteMode(enabled: Boolean) {
@@ -212,6 +206,12 @@ class VoltPreferences(private val context: Context) {
         prefs[Keys.AUTO_PROXY_ON_LAUNCH] = false
         prefs[Keys.AUTO_DNS_VPN_ON_LAUNCH] = false
         prefs[Keys.STARTUP_ALL_OFF_MIGRATED] = true
+      }
+      if (prefs[Keys.UBLOCK_STARTUP_MIGRATED] != true) {
+        prefs.remove(Keys.LEGACY_TURBO_SHIELD)
+        prefs.remove(Keys.LEGACY_AD_BLOCKER_TYPE)
+        prefs[Keys.UBLOCK_ENABLED] = true
+        prefs[Keys.UBLOCK_STARTUP_MIGRATED] = true
       }
     }
   }

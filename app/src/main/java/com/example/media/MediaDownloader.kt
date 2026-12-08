@@ -3,26 +3,18 @@ package com.example.media
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import android.webkit.MimeTypeMap
-import android.webkit.URLUtil
-import androidx.core.net.toUri
 import androidx.work.WorkManager
 import com.example.data.BrowserRepository
 import com.example.data.DownloadItemEntity
 import com.example.data.DownloadStatus
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
-import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,6 +40,14 @@ class MediaDownloader(
       maxSegments = maxSegments,
       minSegmentedBytes = minSegmentedBytes,
     )
+  private val transport =
+    DownloadTransport(
+      okHttpClient = okHttpClient,
+      repository = repository,
+      segmentedDownloader = segmentedDownloader,
+      exportHelper = exportHelper,
+      resolveDownloadDirectory = ::resolveDownloadDirectory,
+    )
   private val adaptiveExporter =
     AdaptiveStreamExporter(
       context = context,
@@ -55,7 +55,7 @@ class MediaDownloader(
       repository = repository,
       scope = scope,
       exportHelper = exportHelper,
-      resolveUniqueFile = ::uniqueTargetFile,
+      resolveUniqueFile = DownloadFileNaming::uniqueTargetFile,
     )
 
   fun enqueueDownload(
@@ -76,25 +76,31 @@ class MediaDownloader(
     }
 
     val lowerUrl = trimmedUrl.lowercase(Locale.US)
-    val cleanMime = normalizeMimeType(mimeType)
+    val cleanMime = DownloadFileNaming.normalizeMimeType(mimeType)
     val isHls = lowerUrl.contains(".m3u8") || cleanMime.equals("application/x-mpegurl", true)
     val isDash = lowerUrl.contains(".mpd") || cleanMime.equals("application/dash+xml", true)
     val isAdaptiveStream = isHls || isDash
 
     val guessedName =
       if (!suggestedFileName.isNullOrBlank()) {
-        ensureFileExtension(suggestedFileName, cleanMime, isAdaptiveStream)
+        DownloadFileNaming.ensureFileExtension(suggestedFileName, cleanMime, isAdaptiveStream)
       } else {
-        guessDownloadFileName(trimmedUrl, contentDisposition, cleanMime, isAdaptiveStream)
+        DownloadFileNaming.guessDownloadFileName(
+          trimmedUrl,
+          contentDisposition,
+          cleanMime,
+          isAdaptiveStream,
+        )
       }
-    val resolvedName = sanitizeFileNamePreservingExtension(guessedName)
+    val resolvedName = DownloadFileNaming.sanitizeFileNamePreservingExtension(guessedName)
     val resolvedMime =
-      if (isAdaptiveStream) "video/mp4" else resolveMimeType(resolvedName, cleanMime)
+      if (isAdaptiveStream) "video/mp4"
+      else DownloadFileNaming.resolveMimeType(resolvedName, cleanMime)
     val hadExplicitName = !suggestedFileName.isNullOrBlank() || !contentDisposition.isNullOrBlank()
 
     scope.launch(Dispatchers.IO) {
       val downloadDir = resolveDownloadDirectory()
-      val targetFile = uniqueTargetFile(downloadDir, resolvedName)
+      val targetFile = DownloadFileNaming.uniqueTargetFile(downloadDir, resolvedName)
       val id =
         repository.insertDownload(
           DownloadItemEntity(
@@ -126,7 +132,7 @@ class MediaDownloader(
   fun resumeOrRetryDownload(item: DownloadItemEntity, referer: String? = null) {
     val trimmedUrl = item.url.trim()
     val lowerUrl = trimmedUrl.lowercase(Locale.US)
-    val cleanMime = normalizeMimeType(item.mimeType)
+    val cleanMime = DownloadFileNaming.normalizeMimeType(item.mimeType)
     val isHls = lowerUrl.contains(".m3u8") || cleanMime.equals("application/x-mpegurl", true)
     val isDash = lowerUrl.contains(".mpd") || cleanMime.equals("application/dash+xml", true)
     val isAdaptiveStream = isHls || isDash
@@ -166,7 +172,7 @@ class MediaDownloader(
         isAdaptiveStream = false,
         isHls = false,
         targetFile = resolvedPartial,
-        resolvedMime = resolveMimeType(item.fileName, item.mimeType),
+        resolvedMime = DownloadFileNaming.resolveMimeType(item.fileName, item.mimeType),
         hadExplicitName = true,
         referer = referer,
         resumePartial = true,
@@ -237,7 +243,7 @@ class MediaDownloader(
         targetFile = targetFile,
         referer = referer,
         onByteRangeMp4Fallback = { mp4Url, outFile ->
-          downloadDirectFile(
+          transport.downloadDirectFile(
             id = id,
             url = mp4Url,
             initialTargetFile = outFile,
@@ -250,7 +256,7 @@ class MediaDownloader(
         },
       )
     } else {
-      downloadDirectFile(
+      transport.downloadDirectFile(
         id = id,
         url = trimmedUrl,
         initialTargetFile = targetFile,
@@ -338,18 +344,19 @@ class MediaDownloader(
     scope.launch(Dispatchers.IO) {
       val decoded = parseDataUrl(dataUrl) ?: return@launch
       val resolvedMime =
-        resolveMimeType(
+        DownloadFileNaming.resolveMimeType(
           fileName = suggestedFileName.orEmpty(),
           rawMimeType = decoded.mimeType.ifBlank { mimeType },
         )
       val rawName =
         suggestedFileName?.takeIf { it.isNotBlank() }
-          ?: parseDispositionFileName(contentDisposition)
+          ?: DownloadFileNaming.parseDispositionFileName(contentDisposition)
           ?: "NetCruiser_file_${System.currentTimeMillis() % 100_000}"
-      val ensured = ensureFileExtension(rawName, resolvedMime, isAdaptiveStream = false)
-      val finalName = sanitizeFileNamePreservingExtension(ensured)
+      val ensured =
+        DownloadFileNaming.ensureFileExtension(rawName, resolvedMime, isAdaptiveStream = false)
+      val finalName = DownloadFileNaming.sanitizeFileNamePreservingExtension(ensured)
       val downloadDir = resolveDownloadDirectory()
-      val targetFile = uniqueTargetFile(downloadDir, finalName)
+      val targetFile = DownloadFileNaming.uniqueTargetFile(downloadDir, finalName)
 
       val id =
         repository.insertDownload(
@@ -406,257 +413,6 @@ class MediaDownloader(
     return dir
   }
 
-  private suspend fun downloadDirectFile(
-    id: Long,
-    url: String,
-    initialTargetFile: File,
-    initialMimeType: String,
-    hadExplicitName: Boolean = true,
-    referer: String?,
-    allowResume: Boolean = false,
-    onProgressUpdate: suspend (File, Long, Long, Int) -> Unit = { _, _, _, _ -> },
-  ) {
-    val hasExistingSinglePartial =
-      allowResume &&
-        !SegmentedDownloader.segMetaFileFor(initialTargetFile).exists() &&
-        initialTargetFile.exists() &&
-        initialTargetFile.length() > 0L
-
-    if (!hasExistingSinglePartial) {
-      val probe = segmentedDownloader.probe(url, referer)
-      if (segmentedDownloader.shouldUseSegmentedDownload(probe) && probe != null) {
-        val (targetFile, resolvedFinalMime) =
-          if (allowResume && SegmentedDownloader.segMetaFileFor(initialTargetFile).exists()) {
-            initialTargetFile to resolveMimeType(initialTargetFile.name, initialMimeType)
-          } else {
-            resolveTargetFileAndMetadata(
-              id = id,
-              initialTargetFile = initialTargetFile,
-              initialMimeType = initialMimeType,
-              hadExplicitName = hadExplicitName,
-              responseDisposition = probe.contentDisposition,
-              responseContentType = normalizeMimeType(probe.contentType),
-              finalRequestUrl = probe.finalUrl,
-            )
-          }
-
-        val lastTrackedBytes = AtomicLong(0L)
-        val segmentedResult =
-          runCatching {
-            segmentedDownloader.download(
-              url = url,
-              referer = referer,
-              targetFile = targetFile,
-              probe = probe,
-              allowResume = allowResume,
-            ) { downloaded, total, streams ->
-              lastTrackedBytes.set(downloaded)
-              repository.updateDownloadProgress(
-                id = id,
-                downloaded = downloaded,
-                total = total,
-                status = DownloadStatus.DOWNLOADING,
-                localPath = targetFile.absolutePath,
-              )
-              onProgressUpdate(targetFile, downloaded, total, streams)
-            }
-          }
-
-        if (segmentedResult.getOrDefault(false)) {
-          finalizeCompletedFile(id, targetFile, resolvedFinalMime, probe.totalBytes)
-          return
-        }
-
-        val err = segmentedResult.exceptionOrNull()
-        if (err is CancellationException) throw err
-
-        val savedOnDisk = SegmentedDownloader.readSavedProgressBytes(targetFile) ?: lastTrackedBytes.get()
-        if (savedOnDisk > 0L) {
-          throw (err ?: IOException("Segmented download interrupted at $savedOnDisk bytes"))
-        }
-        // Zero bytes written in segmented mode (e.g. host rejects concurrent ranges): fall back cleanly.
-        runCatching { targetFile.delete() }
-        SegmentedDownloader.cleanupMetaFile(targetFile)
-      }
-    }
-
-    downloadDirectSingleStream(
-      id = id,
-      url = url,
-      initialTargetFile = initialTargetFile,
-      initialMimeType = initialMimeType,
-      hadExplicitName = hadExplicitName,
-      referer = referer,
-      allowResume = allowResume,
-      onProgressUpdate = onProgressUpdate,
-    )
-  }
-
-  private suspend fun downloadDirectSingleStream(
-    id: Long,
-    url: String,
-    initialTargetFile: File,
-    initialMimeType: String,
-    hadExplicitName: Boolean,
-    referer: String?,
-    allowResume: Boolean,
-    onProgressUpdate: suspend (File, Long, Long, Int) -> Unit,
-  ) {
-    val existingBytes =
-      if (allowResume && initialTargetFile.exists()) initialTargetFile.length().coerceAtLeast(0L)
-      else 0L
-    val request = buildResumeRequest(url, referer, existingBytes)
-
-    okHttpClient.newCall(request).execute().use { response ->
-      if (!response.isSuccessful || response.body == null) {
-        throw IOException("Download failed (${response.code})")
-      }
-
-      val isResumed206 = existingBytes > 0L && response.code == 206
-      val (targetFile, resolvedFinalMime) =
-        if (isResumed206) {
-          initialTargetFile to resolveMimeType(initialTargetFile.name, initialMimeType)
-        } else {
-          resolveTargetFileAndMetadata(
-            id = id,
-            initialTargetFile = initialTargetFile,
-            initialMimeType = initialMimeType,
-            hadExplicitName = hadExplicitName,
-            responseDisposition = response.header("Content-Disposition"),
-            responseContentType = normalizeMimeType(response.header("Content-Type")),
-            finalRequestUrl = response.request.url.toString(),
-          )
-        }
-
-      val body = response.body!!
-      val baseOffset = if (isResumed206) existingBytes else 0L
-      val totalBytes =
-        if (isResumed206) {
-          parseContentRangeTotalBytes(
-            contentRange = response.header("Content-Range"),
-            existingBytes = existingBytes,
-            remainingLength = body.contentLength(),
-          )
-        } else {
-          body.contentLength()
-        }
-
-      var downloadedBytes = baseOffset
-      var lastReported = baseOffset
-      val buffer = ByteArray(16 * 1024)
-
-      body.byteStream().use { input ->
-        FileOutputStream(targetFile, isResumed206).use { output ->
-          while (true) {
-            coroutineContext.ensureActive()
-            val read = input.read(buffer)
-            if (read == -1) break
-            output.write(buffer, 0, read)
-            downloadedBytes += read
-            if (downloadedBytes - lastReported >= 65_536L) {
-              lastReported = downloadedBytes
-              repository.updateDownloadProgress(
-                id = id,
-                downloaded = downloadedBytes,
-                total = totalBytes,
-                status = DownloadStatus.DOWNLOADING,
-                localPath = targetFile.absolutePath,
-              )
-              onProgressUpdate(targetFile, downloadedBytes, totalBytes, 1)
-            }
-          }
-          output.flush()
-        }
-      }
-
-      if (downloadedBytes <= 0L) {
-        throw IOException("Empty download response")
-      }
-
-      finalizeCompletedFile(
-        id = id,
-        targetFile = targetFile,
-        resolvedFinalMime = resolvedFinalMime,
-        finalSizeBytes = if (totalBytes > 0L) totalBytes else downloadedBytes,
-      )
-    }
-  }
-
-  private suspend fun resolveTargetFileAndMetadata(
-    id: Long,
-    initialTargetFile: File,
-    initialMimeType: String,
-    hadExplicitName: Boolean,
-    responseDisposition: String?,
-    responseContentType: String,
-    finalRequestUrl: String,
-  ): Pair<File, String> {
-    val effectiveMime =
-      if (responseContentType.isNotBlank() && responseContentType != "application/octet-stream") {
-        responseContentType
-      } else {
-        initialMimeType
-      }
-
-    var targetFile = initialTargetFile
-    val headerFileName = parseDispositionFileName(responseDisposition)
-    if (!headerFileName.isNullOrBlank()) {
-      val cleaned =
-        sanitizeFileNamePreservingExtension(
-          ensureFileExtension(headerFileName, effectiveMime, isAdaptiveStream = false)
-        )
-      if (cleaned != targetFile.name) {
-        targetFile = uniqueTargetFile(targetFile.parentFile ?: resolveDownloadDirectory(), cleaned)
-      }
-    } else if (!hadExplicitName || targetFile.name.endsWith(".bin", ignoreCase = true)) {
-      val guessed = guessDownloadFileName(finalRequestUrl, responseDisposition, effectiveMime, false)
-      val cleaned = sanitizeFileNamePreservingExtension(guessed)
-      if (cleaned != targetFile.name && !cleaned.endsWith(".bin", ignoreCase = true)) {
-        targetFile = uniqueTargetFile(targetFile.parentFile ?: resolveDownloadDirectory(), cleaned)
-      }
-    }
-
-    val resolvedFinalMime = resolveMimeType(targetFile.name, effectiveMime)
-    if (targetFile.name != initialTargetFile.name || resolvedFinalMime != initialMimeType) {
-      repository.updateDownloadMetadata(
-        id = id,
-        fileName = targetFile.name,
-        mimeType = resolvedFinalMime,
-        localPath = targetFile.absolutePath,
-      )
-    }
-    return targetFile to resolvedFinalMime
-  }
-
-  private suspend fun finalizeCompletedFile(
-    id: Long,
-    targetFile: File,
-    resolvedFinalMime: String,
-    finalSizeBytes: Long,
-  ) {
-    val actualSize = targetFile.length().takeIf { it > 0L } ?: finalSizeBytes
-    val exportedToPublic =
-      exportHelper.exportFileToPublicDownloads(targetFile, targetFile.name, resolvedFinalMime)
-
-    repository.updateDownloadProgress(
-      id = id,
-      downloaded = actualSize,
-      total = actualSize,
-      status = DownloadStatus.COMPLETED,
-      localPath = targetFile.absolutePath,
-    )
-    exportHelper.postDownloadNotification(
-      id = id,
-      title = targetFile.name,
-      message =
-        if (exportedToPublic) "Saved to Downloads/NetCruiser/${targetFile.name}"
-        else "Saved inside NetCruiser (use Save As to export)",
-      ongoing = false,
-      targetFile = targetFile,
-      mimeType = resolvedFinalMime,
-    )
-  }
-
   fun cancelDownload(id: Long) {
     MediaDownloadWorker.userCancelledIds.add(id)
     activeJobs.remove(id)?.cancel()
@@ -699,193 +455,38 @@ class MediaDownloader(
   fun shareDownloadedFile(item: DownloadItemEntity) =
     exportHelper.shareDownloadedFile(item)
 
-  private fun uniqueTargetFile(dir: File, name: String): File {
-    var candidate = File(dir, name)
-    if (!candidate.exists() && !SegmentedDownloader.segMetaFileFor(candidate).exists()) {
-      return candidate
-    }
-    val dotIdx = name.lastIndexOf('.')
-    val base = if (dotIdx > 0) name.substring(0, dotIdx) else name
-    val ext = if (dotIdx > 0) name.substring(dotIdx + 1) else ""
-    var counter = 1
-    while (candidate.exists() || SegmentedDownloader.segMetaFileFor(candidate).exists()) {
-      val suffix = if (ext.isNotEmpty()) "_$counter.$ext" else "_$counter"
-      candidate = File(dir, "$base$suffix")
-      counter++
-    }
-    return candidate
-  }
-
   companion object {
     const val MAX_DATA_URL_BYTES = DataUrlDecoder.MAX_DATA_URL_BYTES
 
-    private val EXT_TO_MIME =
-      mapOf(
-        "pdf" to "application/pdf",
-        "zip" to "application/zip",
-        "7z" to "application/x-7z-compressed",
-        "rar" to "application/vnd.rar",
-        "tar" to "application/x-tar",
-        "gz" to "application/gzip",
-        "apk" to "application/vnd.android.package-archive",
-        "doc" to "application/msword",
-        "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" to "application/vnd.ms-excel",
-        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" to "application/vnd.ms-powerpoint",
-        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "csv" to "text/csv",
-        "txt" to "text/plain",
-        "json" to "application/json",
-        "xml" to "application/xml",
-        "epub" to "application/epub+zip",
-        "png" to "image/png",
-        "jpg" to "image/jpeg",
-        "jpeg" to "image/jpeg",
-        "webp" to "image/webp",
-        "gif" to "image/gif",
-        "svg" to "image/svg+xml",
-        "avif" to "image/avif",
-        "mp4" to "video/mp4",
-        "webm" to "video/webm",
-        "mkv" to "video/x-matroska",
-        "mov" to "video/quicktime",
-        "avi" to "video/x-msvideo",
-        "mp3" to "audio/mpeg",
-        "m4a" to "audio/mp4",
-        "aac" to "audio/aac",
-        "ogg" to "audio/ogg",
-        "opus" to "audio/opus",
-        "flac" to "audio/flac",
-        "wav" to "audio/wav",
-        "conf" to "text/plain",
-      )
-
-    private val MIME_TO_EXT =
-      EXT_TO_MIME.entries.associate { (ext, mime) -> mime to ext } +
-        mapOf(
-          "application/x-mpegurl" to "m3u8",
-          "application/dash+xml" to "mpd",
-          "text/html" to "html",
-          "application/octet-stream" to "bin",
-        )
-
-    fun buildResumeRequest(url: String, referer: String?, existingBytes: Long): Request {
-      val builder = com.example.browser.MediaSniffer.buildBrowserRequestBuilder(url, referer)
-      if (existingBytes > 0L) {
-        builder.header("Range", "bytes=$existingBytes-")
-      }
-      return builder.build()
-    }
+    fun buildResumeRequest(url: String, referer: String?, existingBytes: Long): Request =
+      DownloadTransport.buildResumeRequest(url, referer, existingBytes)
 
     fun parseContentRangeTotalBytes(
       contentRange: String?,
       existingBytes: Long,
       remainingLength: Long,
-    ): Long {
-      val totalToken = contentRange?.substringAfterLast('/')?.trim()
-      val parsedTotal = totalToken?.toLongOrNull()
-      if (parsedTotal != null && parsedTotal > 0L) return parsedTotal
-      return if (remainingLength > 0L) existingBytes + remainingLength else -1L
-    }
+    ): Long = DownloadTransport.parseContentRangeTotalBytes(contentRange, existingBytes, remainingLength)
 
-    fun normalizeMimeType(rawMime: String?): String =
-      rawMime?.substringBefore(';')?.trim()?.lowercase(Locale.US).orEmpty()
+    fun normalizeMimeType(rawMime: String?): String = DownloadFileNaming.normalizeMimeType(rawMime)
 
-    fun resolveMimeType(fileName: String, rawMimeType: String?): String {
-      val clean = normalizeMimeType(rawMimeType)
-      val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
-      if (clean.isNotBlank() && clean != "application/octet-stream" && clean != "binary/octet-stream") {
-        return clean
-      }
-      if (ext.isNotBlank()) {
-        EXT_TO_MIME[ext]?.let { return it }
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
-      }
-      return "application/octet-stream"
-    }
+    fun resolveMimeType(fileName: String, rawMimeType: String?): String =
+      DownloadFileNaming.resolveMimeType(fileName, rawMimeType)
 
-    fun parseDispositionFileName(contentDisposition: String?): String? {
-      if (contentDisposition.isNullOrBlank()) return null
-      val extMatch =
-        Regex("""filename\*\s*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)""")
-          .find(contentDisposition)
-          ?.groupValues
-          ?.getOrNull(1)
-      if (!extMatch.isNullOrBlank()) {
-        val decoded =
-          runCatching { URLDecoder.decode(extMatch.trim('"', '\'', ' '), "UTF-8") }.getOrNull()
-        if (!decoded.isNullOrBlank()) return decoded
-      }
-      val plainMatch =
-        Regex("""filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)""", RegexOption.IGNORE_CASE)
-          .find(contentDisposition)
-      val raw =
-        plainMatch?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-          ?: plainMatch?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
-      return raw?.trim('"', '\'', ' ')
-    }
+    fun parseDispositionFileName(contentDisposition: String?): String? =
+      DownloadFileNaming.parseDispositionFileName(contentDisposition)
 
-    fun ensureFileExtension(name: String, mimeType: String?, isAdaptiveStream: Boolean): String {
-      val trimmed = name.trim()
-      if (isAdaptiveStream) {
-        val base = if (trimmed.contains('.')) trimmed.substringBeforeLast('.') else trimmed
-        return "${base.ifBlank { "NetCruiser_video" }}.mp4"
-      }
-      if (trimmed.contains('.') && trimmed.substringAfterLast('.').length in 1..8) {
-        return trimmed
-      }
-      val cleanMime = normalizeMimeType(mimeType)
-      val ext =
-        MIME_TO_EXT[cleanMime]
-          ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(cleanMime)
-          ?: "bin"
-      return "${trimmed.ifBlank { "NetCruiser_file" }}.$ext"
-    }
+    fun ensureFileExtension(name: String, mimeType: String?, isAdaptiveStream: Boolean): String =
+      DownloadFileNaming.ensureFileExtension(name, mimeType, isAdaptiveStream)
 
     fun guessDownloadFileName(
       url: String,
       contentDisposition: String?,
       mimeType: String?,
       isAdaptiveStream: Boolean,
-    ): String {
-      if (isAdaptiveStream) return "NetCruiser_video_${System.currentTimeMillis() % 100_000}.mp4"
-      val fromDisp = parseDispositionFileName(contentDisposition)
-      if (!fromDisp.isNullOrBlank()) {
-        return ensureFileExtension(fromDisp, mimeType, isAdaptiveStream = false)
-      }
-      val cleanMime = normalizeMimeType(mimeType).ifBlank { "application/octet-stream" }
-      val urlGuessed =
-        runCatching { URLUtil.guessFileName(url, contentDisposition, cleanMime) }
-          .getOrNull()
-          ?.takeIf { it.isNotBlank() && !it.startsWith("downloadfile", ignoreCase = true) }
-      if (!urlGuessed.isNullOrBlank()) {
-        return ensureFileExtension(urlGuessed, cleanMime, isAdaptiveStream = false)
-      }
-      val lastSegment =
-        runCatching { url.toUri().lastPathSegment }
-          .getOrNull()
-          ?.takeIf { it.isNotBlank() && it != "/" }
-      val base = lastSegment ?: "NetCruiser_file_${System.currentTimeMillis() % 100_000}"
-      return ensureFileExtension(base, cleanMime, isAdaptiveStream = false)
-    }
+    ): String = DownloadFileNaming.guessDownloadFileName(url, contentDisposition, mimeType, isAdaptiveStream)
 
-    fun sanitizeFileNamePreservingExtension(raw: String): String {
-      val cleaned =
-        raw.trim()
-          .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
-          .replace(Regex("\\s+"), " ")
-          .trim('.', ' ')
-      if (cleaned.isBlank()) return "NetCruiser_download.bin"
-      val dotIdx = cleaned.lastIndexOf('.')
-      if (dotIdx <= 0 || dotIdx == cleaned.lastIndex) {
-        return cleaned.take(80)
-      }
-      val ext = cleaned.substring(dotIdx + 1).take(10)
-      val maxBase = (80 - ext.length - 1).coerceAtLeast(16)
-      val base = cleaned.substring(0, dotIdx).take(maxBase).trim('.', ' ')
-      return "${base.ifBlank { "NetCruiser_file" }}.$ext"
-    }
+    fun sanitizeFileNamePreservingExtension(raw: String): String =
+      DownloadFileNaming.sanitizeFileNamePreservingExtension(raw)
 
     fun parseDataUrl(dataUrl: String): DecodedDataUrl? = DataUrlDecoder.parse(dataUrl)
   }

@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.vpn
 
 import android.content.Intent
 import android.provider.Settings

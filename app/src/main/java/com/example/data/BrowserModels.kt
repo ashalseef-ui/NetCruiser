@@ -194,21 +194,9 @@ enum class AppThemeMode(val displayName: String) {
   ZEN_LIGHT("Zen Light"),
 }
 
-enum class AdBlockerType(
-  val displayName: String,
-  val badgeLabel: String,
-  val subtitle: String,
-) {
-  OFF("Off", "OFF", "Ad & tracker filtering disabled"),
-  STANDARD("Standard", "STD", "Core ad networks & tracking pixels"),
-  ADGUARD("AdGuard", "ADG", "Network rules, JS surrogates, video ad skip & cosmetic hiding"),
-  STRICT("Strict", "MAX", "AdGuard + popunders, clickjack shields & cookie banners"),
-  STEALTH("Stealth", "STH", "Strict + DNT/GPC signals & URL tracking parameter strip"),
-}
-
 data class BrowserSettings(
-  val turboShieldEnabled: Boolean = true,
-  val adBlockerType: AdBlockerType = AdBlockerType.ADGUARD,
+  val ublockEnabled: Boolean = true,
+  val ublockCustomFilters: String = "",
   val liteModeEnabled: Boolean = false,
   val httpsOnlyEnabled: Boolean = false,
   val darkWebEnabled: Boolean = true,

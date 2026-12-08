@@ -1,51 +1,45 @@
 package com.example.ui
 
-import android.Manifest
 import android.app.Application
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.View
 import android.webkit.WebChromeClient
-import android.webkit.WebViewClient
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.VoltBrowserApp
 import com.example.browser.DeviceTraceCleaner
 import com.example.browser.MediaSniffer
 import com.example.browser.MediaSnifferCoordinator
-import com.example.browser.SocialHubHelper
 import com.example.browser.TabWebCallbacks
 import com.example.browser.VoltSpeedEngine
-import com.example.browser.WebContextTargetResolver
 import com.example.browser.WebViewTabPool
-import com.example.data.AdBlockerType
+import com.example.browser.ublock.UBlockEngine
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
 import com.example.data.DetectedMediaItem
 import com.example.data.DownloadItemEntity
-import com.example.data.HttpsWarningState
 import com.example.data.MediaKind
 import com.example.data.SearchEngine
-import com.example.data.SitePermissionType
 import com.example.data.SocialAppShortcut
 import com.example.data.WebContextMenuTarget
 import com.example.media.MediaDownloader
 import com.example.media.MediaPlaybackManager
 import com.example.media.MediaPlayerUiState
 import com.example.media.VoltMediaService
+import com.example.ui.viewmodel.BrowserTabWebCallbacks
+import com.example.ui.viewmodel.MediaPlaybackActions
+import com.example.ui.viewmodel.MediaSniffAndDownloadActions
+import com.example.ui.viewmodel.SiteControlActions
+import com.example.ui.viewmodel.SocialHubActions
+import com.example.ui.viewmodel.TabNavigationActions
 import com.example.vpn.DohProvider
 import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
 import com.example.vpn.VpnProxyCoordinator
 import com.example.vpn.VpnTunnelState
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -155,11 +149,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       scope = viewModelScope,
       settingsFlow = settings,
       activeTabProvider = { activeTab.value },
-      onReloadActiveTab = { reloadTabById(activeTab.value.id) },
+      onReloadActiveTab = { navActions.reloadTabById(activeTab.value.id) },
       onStopAllWebViewLoads = { webViewPool.stopAllLoads() },
-      onKillSwitchBlockingChanged = { blocked ->
-        webViewPool.isKillSwitchBlocking = blocked
-      },
+      onKillSwitchBlockingChanged = { blocked -> webViewPool.isKillSwitchBlocking = blocked },
       onShowMessage = ::showMessage,
     )
   val vpnState: StateFlow<VpnTunnelState> = vpnCoordinator.vpnState
@@ -185,270 +177,93 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   private val _hasSystemAutofill = MutableStateFlow(false)
   val hasSystemAutofill: StateFlow<Boolean> = _hasSystemAutofill.asStateFlow()
 
+  private val playbackActions =
+    MediaPlaybackActions(
+      app = app,
+      mediaManager = mediaManager,
+      mediaDownloader = mediaDownloader,
+      onClearContextMenu = { _contextMenuTarget.value = null },
+      onCloseSheet = ::closeSheet,
+      onShowMessage = ::showMessage,
+    )
+
+  private val mediaActions =
+    MediaSniffAndDownloadActions(
+      scope = viewModelScope,
+      repository = repository,
+      webViewPool = webViewPool,
+      mediaManager = mediaManager,
+      mediaDownloader = mediaDownloader,
+      mediaSnifferCoordinator = mediaSnifferCoordinator,
+      activeTabProvider = { activeTab.value },
+      onCloseSheet = ::closeSheet,
+      onShowMessage = ::showMessage,
+    )
+
+  private val navActions =
+    TabNavigationActions(
+      speedEngine = speedEngine,
+      webViewPool = webViewPool,
+      mediaSnifferCoordinator = mediaSnifferCoordinator,
+      tabWebCallbacksProvider = { tabWebCallbacks },
+      tabs = _tabs,
+      activeTabId = _activeTabId,
+      activeSheet = _activeSheet,
+      isBrowserFullscreen = _isBrowserFullscreen,
+      activeTabProvider = { activeTab.value },
+      settingsProvider = { settings.value },
+      updateTab = ::updateTab,
+      onShowMessage = ::showMessage,
+    )
+
+  private val siteControlActions =
+    SiteControlActions(
+      app = app,
+      scope = viewModelScope,
+      repository = repository,
+      webViewPool = webViewPool,
+      settingsProvider = { settings.value },
+      activeTabProvider = { activeTab.value },
+      tabByIdProvider = { tabId -> _tabs.value.firstOrNull { it.id == tabId } },
+      updateTab = ::updateTab,
+      reloadTabById = navActions::reloadTabById,
+      loadUrlInActiveEngine = navActions::loadUrlInActiveEngine,
+      pendingSitePermissionPrompt = _pendingSitePermissionPrompt,
+      pendingRuntimePermissionRequest = _pendingRuntimePermissionRequest,
+      onShowMessage = ::showMessage,
+    )
+
+  private val socialActions =
+    SocialHubActions(
+      app = app,
+      webViewPool = webViewPool,
+      socialSidebarOpen = _socialSidebarOpen,
+      socialApps = _socialApps,
+      hasSystemAutofill = _hasSystemAutofill,
+      activeTabProvider = { activeTab.value },
+      onNavigate = { navigate(it) },
+      onShowMessage = ::showMessage,
+    )
+
   val tabWebCallbacks: TabWebCallbacks =
-    object : TabWebCallbacks {
-      override fun onPageStarted(tabId: String, url: String) {
-        mediaSnifferCoordinator.resetTab(tabId)
-        val isBypassed = WebViewTabPool.isHostMediaCompatBypassed(url)
-        val isAdBlockPaused = WebViewTabPool.isHostAdBlockPaused(url)
-        val siteOverride = webViewPool.getSiteOverrideForUrl(url)
-        updateTab(tabId) {
-          it.copy(
-            url = url,
-            isLoading = true,
-            progress = 10,
-            isSpeedDial = false,
-            isSecure = url.startsWith("https://", ignoreCase = true),
-            isMediaCompatBypassEnabled = isBypassed,
-            isAdBlockPausedForSite = isAdBlockPaused,
-            siteJsEnabled = siteOverride?.jsEnabled ?: true,
-            siteDesktopOverride = siteOverride?.desktopMode,
-            trackersBlockedOnPage = 0,
-            bytesSavedOnPage = 0L,
-            detectedMedia = emptyList(),
-            isScanningMedia = false,
-            httpsWarning = null,
-          )
-        }
-      }
-
-      override fun onPageFinished(
-        tabId: String,
-        url: String,
-        title: String,
-        loadTimeMs: Long,
-        canGoBack: Boolean,
-        canGoForward: Boolean,
-      ) {
-        var blockedCount = 0
-        var bytesSaved = 0L
-        val isBypassed = WebViewTabPool.isHostMediaCompatBypassed(url)
-        val isAdBlockPaused = WebViewTabPool.isHostAdBlockPaused(url)
-        val siteOverride = webViewPool.getSiteOverrideForUrl(url)
-
-        updateTab(tabId) { tab ->
-          blockedCount = tab.trackersBlockedOnPage
-          bytesSaved = tab.bytesSavedOnPage
-          tab.copy(
-            url = url,
-            title = title,
-            isLoading = false,
-            progress = 100,
-            lastLoadTimeMs = loadTimeMs,
-            canGoBack = canGoBack,
-            canGoForward = canGoForward,
-            isSpeedDial = false,
-            isSecure = url.startsWith("https://", ignoreCase = true),
-            isMediaCompatBypassEnabled = isBypassed,
-            isAdBlockPausedForSite = isAdBlockPaused,
-            siteJsEnabled = siteOverride?.jsEnabled ?: true,
-            siteDesktopOverride = siteOverride?.desktopMode,
-          )
-        }
-
-        viewModelScope.launch {
-          repository.preferences.recordTelemetry(blockedCount, bytesSaved, loadTimeMs)
-        }
-      }
-
-      override fun onProgressChanged(tabId: String, progress: Int) {
-        updateTab(tabId) { tab ->
-          tab.copy(progress = progress, isLoading = progress in 1..99)
-        }
-      }
-
-      override fun onTitleReceived(tabId: String, title: String) {
-        updateTab(tabId) { it.copy(title = title) }
-      }
-
-      override fun onTrackerBlocked(tabId: String, bytesSaved: Long) {
-        updateTab(tabId) {
-          it.copy(
-            trackersBlockedOnPage = it.trackersBlockedOnPage + 1,
-            bytesSavedOnPage = it.bytesSavedOnPage + bytesSaved,
-          )
-        }
-      }
-
-      override fun onMediaDetected(tabId: String, items: List<DetectedMediaItem>) {
-        mediaSnifferCoordinator.mergeAndProbeMediaItems(tabId, items)
-      }
-
-      override fun onDownloadRequested(
-        url: String,
-        userAgent: String,
-        contentDisposition: String,
-        mimeType: String,
-      ) {
-        downloadMedia(
-          url = url,
-          fileName = null,
-          mimeType = mimeType,
-          contentDisposition = contentDisposition,
-        )
-      }
-
-      override fun onOpenNewTabRequested(url: String) {
-        newTab(isIncognito = activeTab.value.isIncognito, initialUrl = url)
-      }
-
-      override fun onCreatePopupTabRequested(isIncognito: Boolean): String? {
-        val popupTab =
-          BrowserTabState(
-            url = "",
-            title = if (isIncognito) "Private Tab" else "New Tab",
-            isIncognito = isIncognito,
-            isSpeedDial = false,
-            isLoading = true,
-            progress = 10,
-          )
-        _tabs.update { it + popupTab }
-        _activeTabId.value = popupTab.id
-        _activeSheet.value = BrowserSheet.NONE
-        return popupTab.id
-      }
-
-      override fun onHttpsUpgradeFailed(
-        tabId: String,
-        failedHttpsUrl: String,
-        fallbackHttpUrl: String,
-        reason: String,
-      ) {
-        updateTab(tabId) {
-          it.copy(
-            isLoading = false,
-            progress = 0,
-            isSpeedDial = false,
-            httpsWarning =
-              HttpsWarningState(
-                failedUrl = failedHttpsUrl,
-                fallbackHttpUrl = fallbackHttpUrl,
-                reason = reason,
-                isPublicProxyWarning = false,
-              ),
-          )
-        }
-      }
-
-      override fun onPublicProxyHttpWarning(tabId: String, httpUrl: String) {
-        updateTab(tabId) {
-          it.copy(
-            url = httpUrl,
-            isLoading = false,
-            progress = 0,
-            isSpeedDial = false,
-            isSecure = false,
-            httpsWarning =
-              HttpsWarningState(
-                failedUrl = WebViewTabPool.upgradeHttpToHttps(httpUrl),
-                fallbackHttpUrl = httpUrl,
-                reason =
-                  "Plain HTTP traffic over a free public proxy can be read or modified by the relay operator.",
-                isPublicProxyWarning = true,
-              ),
-          )
-        }
-      }
-
-      override fun onEnsureRuntimePermissions(
-        types: Set<SitePermissionType>,
-        onResult: (Boolean) -> Unit,
-      ) {
-        viewModelScope.launch(Dispatchers.Main) {
-          val missing = mutableListOf<String>()
-          if (types.contains(SitePermissionType.CAMERA) &&
-            ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) !=
-              PackageManager.PERMISSION_GRANTED
-          ) {
-            missing.add(Manifest.permission.CAMERA)
-          }
-          if (types.contains(SitePermissionType.MICROPHONE) &&
-            ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) !=
-              PackageManager.PERMISSION_GRANTED
-          ) {
-            missing.add(Manifest.permission.RECORD_AUDIO)
-          }
-          if (types.contains(SitePermissionType.LOCATION)) {
-            val hasFine =
-              ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            val hasCoarse =
-              ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            if (!hasFine && !hasCoarse) {
-              missing.add(Manifest.permission.ACCESS_FINE_LOCATION)
-              missing.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            }
-          }
-          if (missing.isEmpty()) {
-            onResult(true)
-          } else {
-            _pendingRuntimePermissionRequest.value?.onResult?.invoke(false)
-            _pendingRuntimePermissionRequest.value = RuntimePermissionRequestState(missing, onResult)
-          }
-        }
-      }
-
-      override fun onSitePermissionRequested(
-        tabId: String,
-        origin: String,
-        host: String,
-        isIncognito: Boolean,
-        requestedTypes: Set<SitePermissionType>,
-        onDecision: (granted: Boolean, rememberForSite: Boolean) -> Unit,
-      ) {
-        viewModelScope.launch(Dispatchers.Main) {
-          _pendingSitePermissionPrompt.value?.onDecision?.invoke(false, false)
-          _pendingSitePermissionPrompt.value =
-            SitePermissionPromptState(
-              tabId = tabId,
-              origin = origin,
-              host = host,
-              isIncognito = isIncognito,
-              requestedTypes = requestedTypes,
-              onDecision = onDecision,
-            )
-        }
-      }
-
-      override fun onSitePermissionCanceled(tabId: String) {
-        viewModelScope.launch(Dispatchers.Main) {
-          if (_pendingSitePermissionPrompt.value?.tabId == tabId) {
-            _pendingSitePermissionPrompt.value = null
-          }
-        }
-      }
-
-      override fun onPersistSitePermission(host: String, type: SitePermissionType, granted: Boolean) {
-        viewModelScope.launch { repository.saveSitePermission(host, type, granted) }
-      }
-
-      override fun onShowFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback) {
-        _fullscreenCustomView.value = view to callback
-      }
-
-      override fun onHideFullscreenView() {
-        _fullscreenCustomView.value?.second?.onCustomViewHidden()
-        _fullscreenCustomView.value = null
-      }
-
-      override fun onMainFrameNetworkError(tabId: String, errorCode: Int, description: String) {
-        val isProxyOrNetworkError =
-          errorCode == WebViewClient.ERROR_PROXY_AUTHENTICATION ||
-            errorCode == WebViewClient.ERROR_CONNECT ||
-            errorCode == WebViewClient.ERROR_TIMEOUT ||
-            errorCode == WebViewClient.ERROR_HOST_LOOKUP ||
-            errorCode == WebViewClient.ERROR_IO ||
-            errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
-        vpnCoordinator.handleMainFrameNetworkError(tabId, isProxyOrNetworkError)
-      }
-
-      override fun onContextMenuRequested(tabId: String, target: WebContextMenuTarget) {
-        if (tabId == activeTab.value.id) {
-          _contextMenuTarget.value = target
-        }
-      }
-    }
+    BrowserTabWebCallbacks(
+      scope = viewModelScope,
+      repository = repository,
+      webViewPool = webViewPool,
+      mediaSnifferCoordinator = mediaSnifferCoordinator,
+      vpnCoordinator = vpnCoordinator,
+      siteControlActions = siteControlActions,
+      activeTabProvider = { activeTab.value },
+      updateTab = ::updateTab,
+      onNewTabRequested = { isIncognito, url -> newTab(isIncognito = isIncognito, initialUrl = url) },
+      onCreatePopupTab = navActions::createPopupTab,
+      onDownloadRequestedFromWeb = { url, mimeType, contentDisposition ->
+        downloadMedia(url = url, fileName = null, mimeType = mimeType, contentDisposition = contentDisposition)
+      },
+      onFullscreenViewChanged = { _fullscreenCustomView.value = it },
+      onClearFullscreenView = ::exitHtmlFullscreen,
+      onContextMenuRequestedForActiveTab = { _contextMenuTarget.value = it },
+    )
 
   init {
     webViewPool.proxyAuthTargetProvider = { speedEngine.getActiveProxyAuthTarget() }
@@ -483,15 +298,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       }
     }
     viewModelScope.launch {
+      var lastCustomFilters: String? = null
       settings.collect { currentSettings ->
+        if (lastCustomFilters != currentSettings.ublockCustomFilters) {
+          lastCustomFilters = currentSettings.ublockCustomFilters
+          UBlockEngine.updateCustomRules(currentSettings.ublockCustomFilters)
+        }
         webViewPool.refreshSettings(currentSettings)
         vpnCoordinator.syncSavedConfigs(currentSettings)
       }
     }
     viewModelScope.launch {
-      repository.sitePermissions.collect { entities ->
-        webViewPool.syncPersistedSitePermissions(entities)
-      }
+      repository.sitePermissions.collect { entities -> webViewPool.syncPersistedSitePermissions(entities) }
     }
     viewModelScope.launch {
       repository.siteSettings.collect { entities ->
@@ -516,337 +334,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     mediaManager.connect()
   }
 
-  private fun reloadTabById(tabId: String) {
-    webViewPool.findWebView(tabId)?.reload()
-  }
+  // ---- Delegated Tab Navigation & Lifecycle ----
+  fun navigate(rawInput: String, overrideEngine: SearchEngine? = null) = navActions.navigate(rawInput, overrideEngine)
+  fun hardReloadActiveTab() = navActions.hardReloadActiveTab()
+  @Suppress("UNUSED_PARAMETER") fun onOmniboxQueryChanged(query: String) = Unit
+  fun goBack(): Boolean = navActions.goBack()
+  fun goForward() = navActions.goForward()
+  fun reloadOrStop() = navActions.reloadOrStop()
+  fun goHome() = navActions.goHome()
+  fun newTab(isIncognito: Boolean = false, initialUrl: String = "") = navActions.newTab(isIncognito, initialUrl)
+  fun switchToNextTab() = navActions.switchToNextTab()
+  fun switchToPreviousTab() = navActions.switchToPreviousTab()
+  fun selectTab(tabId: String) = navActions.selectTab(tabId)
+  fun closeTab(tabId: String) = navActions.closeTab(tabId)
+  fun closeAllTabs() = navActions.closeAllTabs()
 
-  private fun loadUrlInActiveEngine(tabId: String, isIncognito: Boolean, url: String) {
-    val wv = webViewPool.getOrCreateWebView(tabId, isIncognito, tabWebCallbacks)
-    wv.loadUrl(url)
-  }
-
-  fun navigate(rawInput: String, overrideEngine: SearchEngine? = null) {
-    val trimmed = rawInput.trim()
-    if (trimmed.isEmpty()) return
-    val engine = overrideEngine ?: settings.value.searchEngine
-    val targetUrl = VoltSpeedEngine.normalizeInputToUrl(trimmed, engine) ?: return
-    val current = activeTab.value
-    when (val decision = webViewPool.resolveOutgoingNavigation(current.id, targetUrl)) {
-      WebViewTabPool.OutgoingNavigationDecision.BlockedByKillSwitch -> {
-        updateTab(current.id) { it.copy(isLoading = false, progress = 0) }
-        showMessage("Blocked by VPN Kill Switch — reconnect WireGuard or turn off Kill Switch")
-        _activeSheet.value = BrowserSheet.NONE
-      }
-      is WebViewTabPool.OutgoingNavigationDecision.WarnPublicProxyHttp -> {
-        tabWebCallbacks.onPublicProxyHttpWarning(current.id, decision.httpUrl)
-        _activeSheet.value = BrowserSheet.NONE
-      }
-      is WebViewTabPool.OutgoingNavigationDecision.LoadUrl -> {
-        val resolvedUrl = decision.url
-        speedEngine.prewarmOrigin(resolvedUrl)
-        updateTab(current.id) {
-          it.copy(
-            url = resolvedUrl,
-            isSpeedDial = false,
-            isLoading = true,
-            progress = 5,
-            isSecure = resolvedUrl.startsWith("https://", ignoreCase = true),
-            isMediaCompatBypassEnabled = WebViewTabPool.isHostMediaCompatBypassed(resolvedUrl),
-            isAdBlockPausedForSite = WebViewTabPool.isHostAdBlockPaused(resolvedUrl),
-            httpsWarning = null,
-          )
-        }
-        loadUrlInActiveEngine(current.id, current.isIncognito, resolvedUrl)
-        _activeSheet.value = BrowserSheet.NONE
-      }
-    }
-  }
-
-  fun hardReloadActiveTab() {
-    val current = activeTab.value
-    if (current.isSpeedDial) return
-    val wv = webViewPool.findWebView(current.id) ?: return
-    wv.clearCache(true)
-    wv.reload()
-    showMessage("Hard reload (cache bypassed)")
-  }
-
-  fun toggleCurrentSiteMediaCompatBypass() {
-    val current = activeTab.value
-    if (current.isSpeedDial || current.url.isBlank()) {
-      showMessage("Open a website first to toggle Site Media Bypass")
-      return
-    }
-    val host = WebViewTabPool.normalizeHostKey(current.url)
-    if (host.isEmpty()) return
-    val nextEnabled = !WebViewTabPool.isHostMediaCompatBypassed(current.url)
-    WebViewTabPool.setHostMediaCompatBypass(current.url, nextEnabled)
-    updateTab(current.id) { it.copy(isMediaCompatBypassEnabled = nextEnabled) }
-    webViewPool.findWebView(current.id)?.let { wv ->
-      wv.clearCache(true)
-      wv.reload()
-    }
-    showMessage(
-      if (nextEnabled) "Media Compatibility Bypass ON for $host"
-      else "Standard optimization restored for $host"
-    )
-  }
-
-  /** Toggles per-site JavaScript execution for the active tab's host and reloads. */
-  fun toggleCurrentSiteJs() {
-    val current = activeTab.value
-    if (current.isSpeedDial || current.url.isBlank()) {
-      showMessage("Open a website first to change site JavaScript setting")
-      return
-    }
-    val host = WebViewTabPool.normalizeHostKey(current.url)
-    if (host.isEmpty()) return
-    val nextJs = !current.siteJsEnabled
-    val persistedJs: Boolean? = if (nextJs) null else false
-    updateTab(current.id) { it.copy(siteJsEnabled = nextJs) }
-    viewModelScope.launch {
-      repository.saveSiteJsOverride(host, persistedJs)
-      reloadTabById(current.id)
-    }
-    showMessage(
-      if (nextJs) "JavaScript enabled for $host" else "JavaScript blocked for $host"
-    )
-  }
-
-  /** Toggles per-site Desktop Mode for the active tab's host and reloads. */
-  fun toggleCurrentSiteDesktop() {
-    val current = activeTab.value
-    if (current.isSpeedDial || current.url.isBlank()) {
-      showMessage("Open a website first to change site Desktop Mode")
-      return
-    }
-    val host = WebViewTabPool.normalizeHostKey(current.url)
-    if (host.isEmpty()) return
-    val currentlyDesktop = current.siteDesktopOverride ?: settings.value.desktopModeEnabled
-    val nextDesktop = !currentlyDesktop
-    val overrideValue: Boolean? =
-      if (nextDesktop == settings.value.desktopModeEnabled) null else nextDesktop
-    updateTab(current.id) { it.copy(siteDesktopOverride = overrideValue) }
-    viewModelScope.launch {
-      repository.saveSiteDesktopOverride(host, overrideValue)
-      reloadTabById(current.id)
-    }
-    showMessage(
-      if (nextDesktop) "Desktop view enabled for $host" else "Mobile view enabled for $host"
-    )
-  }
-
-  fun toggleCurrentSiteAdBlockPause() {
-    val current = activeTab.value
-    if (current.isSpeedDial || current.url.isBlank()) {
-      showMessage("Open a website first to pause Ad Remover for a site")
-      return
-    }
-    val host = WebViewTabPool.normalizeHostKey(current.url)
-    if (host.isEmpty()) return
-    val nextPaused = !WebViewTabPool.isHostAdBlockPaused(current.url)
-    WebViewTabPool.setHostAdBlockPaused(current.url, nextPaused)
-    webViewPool.syncAdBlockerScripts()
-    updateTab(current.id) { it.copy(isAdBlockPausedForSite = nextPaused) }
-    webViewPool.findWebView(current.id)?.let { wv ->
-      wv.clearCache(true)
-      wv.reload()
-    }
-    showMessage(
-      if (nextPaused) "Ad Remover paused on $host"
-      else "Ad Remover resumed on $host"
-    )
-  }
-
-  /** Clears per-site JS, Desktop Mode, Media Bypass, Ad Remover pause, and permission decisions for the active host. */
-  fun resetCurrentSiteSettings() {
-    val current = activeTab.value
-    if (current.isSpeedDial || current.url.isBlank()) return
-    val host = WebViewTabPool.normalizeHostKey(current.url)
-    if (host.isEmpty()) return
-    WebViewTabPool.setHostMediaCompatBypass(current.url, false)
-    WebViewTabPool.setHostAdBlockPaused(current.url, false)
-    webViewPool.syncAdBlockerScripts()
-    updateTab(current.id) {
-      it.copy(
-        isMediaCompatBypassEnabled = false,
-        isAdBlockPausedForSite = false,
-        siteJsEnabled = true,
-        siteDesktopOverride = null,
-      )
-    }
-    viewModelScope.launch {
-      repository.clearSiteSettingsForHost(host)
-      repository.clearSitePermissionsForHost(host)
-      reloadTabById(current.id)
-    }
-    showMessage("Site settings & permissions reset for $host")
-  }
-
-  @Suppress("UNUSED_PARAMETER")
-  fun onOmniboxQueryChanged(query: String) {
-    // Intentionally does not fire speculative DNS/HTTP requests per keystroke for zero-leak privacy.
-  }
-
-  fun goBack(): Boolean {
-    val current = activeTab.value
-    if (current.isSpeedDial) return false
-    val wv = webViewPool.findWebView(current.id)
-    return if (wv != null && wv.canGoBack()) {
-      wv.goBack()
-      true
-    } else {
-      goHome()
-      true
-    }
-  }
-
-  fun goForward() {
-    val current = activeTab.value
-    val wv = webViewPool.findWebView(current.id)
-    if (current.isSpeedDial && wv != null && current.url.isNotBlank()) {
-      updateTab(current.id) { it.copy(isSpeedDial = false) }
-    } else if (wv != null && wv.canGoForward()) {
-      wv.goForward()
-    }
-  }
-
-  fun reloadOrStop() {
-    val current = activeTab.value
-    if (current.isSpeedDial) return
-    val wv = webViewPool.findWebView(current.id) ?: return
-    if (current.isLoading) {
-      wv.stopLoading()
-      updateTab(current.id) { it.copy(isLoading = false, progress = 0) }
-    } else {
-      wv.reload()
-    }
-  }
-
-  fun goHome() {
-    val current = activeTab.value
-    updateTab(current.id) {
-      it.copy(isSpeedDial = true, title = "Speed Dial", isLoading = false, progress = 0)
-    }
-    _isBrowserFullscreen.value = false
-    _activeSheet.value = BrowserSheet.NONE
-  }
-
-  fun newTab(isIncognito: Boolean = false, initialUrl: String = "") {
-    val resolvedInputUrl =
-      if (initialUrl.isNotBlank()) {
-        VoltSpeedEngine.normalizeInputToUrl(initialUrl, settings.value.searchEngine).orEmpty()
-      } else {
-        ""
-      }
-    val newTab =
-      BrowserTabState(
-        url = resolvedInputUrl,
-        title = if (resolvedInputUrl.isBlank()) (if (isIncognito) "Private Dial" else "Speed Dial") else resolvedInputUrl,
-        isIncognito = isIncognito,
-        isSpeedDial = resolvedInputUrl.isBlank(),
-      )
-    _tabs.update { it + newTab }
-    _activeTabId.value = newTab.id
-    _activeSheet.value = BrowserSheet.NONE
-    if (resolvedInputUrl.isNotBlank()) {
-      when (val decision = webViewPool.resolveOutgoingNavigation(newTab.id, resolvedInputUrl)) {
-        WebViewTabPool.OutgoingNavigationDecision.BlockedByKillSwitch -> {
-          showMessage("Blocked by VPN Kill Switch — reconnect WireGuard or turn off Kill Switch")
-        }
-        is WebViewTabPool.OutgoingNavigationDecision.WarnPublicProxyHttp -> {
-          tabWebCallbacks.onPublicProxyHttpWarning(newTab.id, decision.httpUrl)
-        }
-        is WebViewTabPool.OutgoingNavigationDecision.LoadUrl -> {
-          val loadTarget = decision.url
-          updateTab(newTab.id) {
-            it.copy(
-              url = loadTarget,
-              isLoading = true,
-              progress = 5,
-              isSecure = loadTarget.startsWith("https://", ignoreCase = true),
-            )
-          }
-          speedEngine.prewarmOrigin(loadTarget)
-          loadUrlInActiveEngine(newTab.id, isIncognito, loadTarget)
-        }
-      }
-    }
-  }
-
-  fun switchToNextTab() {
-    val list = _tabs.value
-    if (list.size <= 1) return
-    val currentIndex = list.indexOfFirst { it.id == _activeTabId.value }
-    if (currentIndex == -1) return
-    _activeTabId.value = list[(currentIndex + 1) % list.size].id
-    _activeSheet.value = BrowserSheet.NONE
-  }
-
-  fun switchToPreviousTab() {
-    val list = _tabs.value
-    if (list.size <= 1) return
-    val currentIndex = list.indexOfFirst { it.id == _activeTabId.value }
-    if (currentIndex == -1) return
-    _activeTabId.value = list[(currentIndex - 1 + list.size) % list.size].id
-    _activeSheet.value = BrowserSheet.NONE
-  }
-
-  fun selectTab(tabId: String) {
-    if (_tabs.value.any { it.id == tabId }) {
-      _activeTabId.value = tabId
-    }
-    _activeSheet.value = BrowserSheet.NONE
-  }
-
-  fun closeTab(tabId: String) {
-    val currentList = _tabs.value
-    if (currentList.size <= 1) {
-      webViewPool.destroyTab(tabId)
-      mediaSnifferCoordinator.resetTab(tabId)
-      val fresh = BrowserTabState(title = "Speed Dial", isSpeedDial = true)
-      _tabs.value = listOf(fresh)
-      _activeTabId.value = fresh.id
-      return
-    }
-    val index = currentList.indexOfFirst { it.id == tabId }
-    val remaining = currentList.filterNot { it.id == tabId }
-    webViewPool.destroyTab(tabId)
-    mediaSnifferCoordinator.resetTab(tabId)
-    _tabs.value = remaining
-    if (_activeTabId.value == tabId) {
-      val nextIndex = (index - 1).coerceIn(0, remaining.lastIndex)
-      _activeTabId.value = remaining[nextIndex].id
-    }
-  }
-
-  fun closeAllTabs() {
-    val currentIds = _tabs.value.map { it.id }
-    currentIds.forEach { id ->
-      webViewPool.destroyTab(id)
-      mediaSnifferCoordinator.resetTab(id)
-    }
-    val fresh = BrowserTabState(title = "Speed Dial", isSpeedDial = true)
-    _tabs.value = listOf(fresh)
-    _activeTabId.value = fresh.id
-    _activeSheet.value = BrowserSheet.NONE
-    showMessage("All tabs closed")
-  }
-
-  fun openSheet(sheet: BrowserSheet) {
-    _activeSheet.value = sheet
-  }
-
-  fun closeSheet() {
-    _activeSheet.value = BrowserSheet.NONE
-  }
+  fun openSheet(sheet: BrowserSheet) { _activeSheet.value = sheet }
+  fun closeSheet() { _activeSheet.value = BrowserSheet.NONE }
 
   fun toggleFindInPage(show: Boolean? = null) {
     val next = show ?: !_findInPageVisible.value
     _findInPageVisible.value = next
-    if (!next) {
-      webViewPool.findWebView(activeTab.value.id)?.clearMatches()
-    }
+    if (!next) webViewPool.findWebView(activeTab.value.id)?.clearMatches()
   }
 
   fun findInPage(query: String, forward: Boolean = true) {
@@ -870,392 +379,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     _activeSheet.value = BrowserSheet.NONE
   }
 
-  fun showContextMenu(target: WebContextMenuTarget) {
-    _contextMenuTarget.value = target
-  }
-
-  fun dismissContextMenu() {
-    _contextMenuTarget.value = null
-  }
-
-  fun playMediaUrlInternally(
-    url: String,
-    title: String?,
-    kind: MediaKind?,
-    pageUrl: String,
-  ) {
-    _contextMenuTarget.value = null
-    _activeSheet.value = BrowserSheet.NONE
-    val resolvedKind =
-      kind
-        ?: MediaSniffer.classifyUrl(url, pageUrl, title.orEmpty())?.kind
-        ?: MediaKind.VIDEO
-    val resolvedMime =
-      when (resolvedKind) {
-        MediaKind.AUDIO -> "audio/*"
-        MediaKind.STREAM_HLS -> "application/x-mpegURL"
-        MediaKind.STREAM_DASH -> "application/dash+xml"
-        else -> "video/mp4"
-      }
-    val item =
-      DetectedMediaItem(
-        url = url,
-        title = title?.takeIf { it.isNotBlank() } ?: url.substringAfterLast('/').substringBefore('?').ifBlank { "Web Media" },
-        kind = resolvedKind,
-        mimeType = resolvedMime,
-        sourcePageUrl = pageUrl,
-      )
-    mediaManager.playMedia(item)
-  }
-
-  fun openMediaUrlExternally(
-    url: String,
-    title: String?,
-    kind: MediaKind?,
-    pageUrl: String,
-  ) {
-    _contextMenuTarget.value = null
-    val resolvedKind =
-      kind
-        ?: MediaSniffer.classifyUrl(url, pageUrl, title.orEmpty())?.kind
-        ?: MediaKind.VIDEO
-    val item =
-      DetectedMediaItem(
-        url = url,
-        title = title?.takeIf { it.isNotBlank() } ?: "Web Media",
-        kind = resolvedKind,
-        mimeType = if (resolvedKind == MediaKind.AUDIO) "audio/*" else "video/*",
-        sourcePageUrl = pageUrl,
-      )
-    openInExternalPlayer(item)
-  }
-
-  fun shareUrl(url: String, title: String? = null) {
-    _contextMenuTarget.value = null
-    val trimmed = url.trim()
-    if (trimmed.isBlank()) return
-    val intent =
-      Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, trimmed)
-      }
-    val chooser =
-      Intent.createChooser(intent, "Share link").apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      }
-    runCatching { app.startActivity(chooser) }
-  }
-
-  fun playDetectedMedia(item: DetectedMediaItem) {
-    _activeSheet.value = BrowserSheet.NONE
-    mediaManager.playMedia(item)
-  }
-
-  fun playLocalMediaUri(uri: Uri, title: String, isVideo: Boolean) {
-    _activeSheet.value = BrowserSheet.NONE
-    val item =
-      DetectedMediaItem(
-        url = uri.toString(),
-        title = title,
-        kind = if (isVideo) MediaKind.VIDEO else MediaKind.AUDIO,
-        mimeType = if (isVideo) "video/*" else "audio/*",
-        sourcePageUrl = "Device Storage",
-      )
-    mediaManager.playMedia(item)
-  }
-
-  fun playDownloadedFile(download: DownloadItemEntity) {
-    val file = File(download.localPath)
-    if (!file.exists()) {
-      showMessage("Downloaded file is no longer available")
-      return
-    }
-    val isAudio = download.mimeType.startsWith("audio/")
-    val item =
-      DetectedMediaItem(
-        url = Uri.fromFile(file).toString(),
-        title = download.fileName,
-        kind = if (isAudio) MediaKind.AUDIO else MediaKind.VIDEO,
-        mimeType = download.mimeType,
-        sourcePageUrl = download.url,
-      )
-    _activeSheet.value = BrowserSheet.NONE
-    mediaManager.playMedia(item)
-  }
-
-  fun openInExternalPlayer(item: DetectedMediaItem) {
-    if (mediaPlayerState.value.isPlaying) {
-      mediaManager.togglePlayPause()
-    }
-    val rawUrl = item.url.trim()
-    val targetUri: Uri
-    var grantRead = false
-    if (rawUrl.startsWith("file://")) {
-      val path = rawUrl.toUri().path
-      val file = path?.let { File(it) }
-      if (file == null || !file.exists()) {
-        showMessage("Local file is no longer available")
-        return
-      }
-      targetUri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-      grantRead = true
-    } else {
-      targetUri = rawUrl.toUri()
-      grantRead = rawUrl.startsWith("content://")
-    }
-
-    val mime =
-      when {
-        item.kind == MediaKind.AUDIO -> "audio/*"
-        item.kind == MediaKind.STREAM_HLS -> "application/x-mpegURL"
-        item.kind == MediaKind.STREAM_DASH -> "application/dash+xml"
-        item.mimeType.isNotBlank() && item.mimeType != "application/octet-stream" -> item.mimeType
-        else -> "video/*"
-      }
-
-    launchExternalPlayerIntent(targetUri, mime, item.title, grantRead)
-  }
-
-  fun openDownloadInExternalPlayer(download: DownloadItemEntity) {
-    val file = File(download.localPath)
-    if (!file.exists()) {
-      showMessage("Downloaded file is no longer available")
-      return
-    }
-    val contentUri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-    val mime =
-      when {
-        download.mimeType.startsWith("audio/") -> download.mimeType
-        download.mimeType.startsWith("video/") -> download.mimeType
-        download.fileName.endsWith(".mp3", true) || download.fileName.endsWith(".m4a", true) -> "audio/*"
-        else -> "video/*"
-      }
-    launchExternalPlayerIntent(contentUri, mime, download.fileName, grantReadPermission = true)
-  }
-
-  fun openDownloadedFile(download: DownloadItemEntity) {
-    val file = File(download.localPath)
-    if (!file.exists()) {
-      showMessage("Downloaded file is no longer available")
-      return
-    }
-    if (!mediaDownloader.openDownloadedFile(download)) {
-      showMessage("No installed app found to open ${download.fileName}")
-    }
-  }
-
-  fun openDirectUrlInExternalPlayer(rawUrl: String) {
-    val trimmed = rawUrl.trim()
-    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-      showMessage("Enter a valid http:// or https:// media link")
-      return
-    }
-    val item =
-      MediaSniffer.classifyUrl(trimmed, "Direct URL", "External Stream")
-        ?: DetectedMediaItem(
-          url = trimmed,
-          title = "External Media Stream",
-          kind = MediaKind.VIDEO,
-          mimeType = "video/*",
-          sourcePageUrl = "Direct URL",
-        )
-    openInExternalPlayer(item)
-  }
-
-  private fun launchExternalPlayerIntent(
-    uri: Uri,
-    mimeType: String,
-    title: String,
-    grantReadPermission: Boolean,
-  ) {
-    val primaryIntent =
-      Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, mimeType)
-        if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-    val fallbackMime = if (mimeType.startsWith("audio/")) "audio/*" else "video/*"
-    val fallbackIntent =
-      Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, fallbackMime)
-        if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-
-    val pm = app.packageManager
-    val resolvedIntent =
-      when {
-        primaryIntent.resolveActivity(pm) != null -> primaryIntent
-        fallbackIntent.resolveActivity(pm) != null -> fallbackIntent
-        else -> primaryIntent
-      }
-
-    try {
-      val chooser =
-        Intent.createChooser(resolvedIntent, "Play \"$title\" with").apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          if (grantReadPermission) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-      app.startActivity(chooser)
-    } catch (_: ActivityNotFoundException) {
-      showMessage("No external video/audio player app found on device")
-    } catch (_: Exception) {
-      showMessage("Unable to open external player for this link")
-    }
-  }
-
-  fun rescanActivePageMedia() {
-    val tab = activeTab.value
-    if (tab.isSpeedDial || tab.url.isBlank()) {
-      showMessage("Open a webpage first, or paste a playlist/video URL below")
-      return
-    }
-    mediaSnifferCoordinator.resetTab(tab.id)
-    webViewPool.triggerMediaScan(tab.id)
-    requeryAllMediaSizes()
-    showMessage("Scanning page for downloadable videos (> 1 MB)...")
-  }
-
-  fun resolveMediaOrPlaylistUrl(rawUrl: String) {
-    val trimmed = rawUrl.trim()
-    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-      showMessage("Enter a valid http:// or https:// playlist or video URL")
-      return
-    }
-    val tabId = activeTab.value.id
-    val classified =
-      MediaSniffer.classifyUrl(trimmed, activeTab.value.url.ifBlank { "Direct URL" }, "Playlist / Media")
-        ?: DetectedMediaItem(
-          url = trimmed,
-          title = trimmed.substringAfterLast('/').substringBefore('?').ifBlank { "Resolved Video" },
-          kind =
-            when {
-              trimmed.contains(".m3u8", ignoreCase = true) -> MediaKind.STREAM_HLS
-              trimmed.contains(".mpd", ignoreCase = true) -> MediaKind.STREAM_DASH
-              else -> MediaKind.PLAYLIST
-            },
-          mimeType =
-            when {
-              trimmed.contains(".m3u8", ignoreCase = true) -> "application/x-mpegURL"
-              trimmed.contains(".mpd", ignoreCase = true) -> "application/dash+xml"
-              else -> "text/plain"
-            },
-          sourcePageUrl = activeTab.value.url.ifBlank { "Direct Playlist" },
-        )
-    if (classified.kind == MediaKind.AUDIO) {
-      showMessage("Audio-only links are excluded — showing downloadable videos > 1 MB only")
-      return
-    }
-    mediaSnifferCoordinator.mergeAndProbeMediaItems(
-      tabId = tabId,
-      items = listOf(classified),
-      forceReprobe = true,
-      isManualResolve = true,
-    )
-    showMessage("Resolving link & checking downloadable videos (> 1 MB)...")
-  }
-
-  fun requeryAllMediaSizes() {
-    val tab = activeTab.value
-    if (tab.detectedMedia.isEmpty()) return
-    mediaSnifferCoordinator.mergeAndProbeMediaItems(tab.id, tab.detectedMedia, forceReprobe = true)
-  }
-
-  fun streamDirectMediaUrl(url: String) {
-    val trimmed = url.trim()
-    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-      showMessage("Enter a valid http:// or https:// media link")
-      return
-    }
-    val item =
-      MediaSniffer.classifyUrl(trimmed, "Direct URL", "Direct Stream")
-        ?: DetectedMediaItem(
-          url = trimmed,
-          title = "Direct Media Stream",
-          kind = MediaKind.VIDEO,
-          mimeType = "video/mp4",
-          sourcePageUrl = "Direct URL",
-        )
-    _activeSheet.value = BrowserSheet.NONE
-    mediaManager.playMedia(item)
-  }
-
-  fun downloadMedia(
-    url: String,
-    fileName: String? = null,
-    mimeType: String = "application/octet-stream",
-    referer: String? = activeTab.value.url.takeIf { it.startsWith("http") },
-    contentDisposition: String? = null,
-  ) {
-    val trimmed = url.trim()
-    val isHttp = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
-    val isDataUrl = trimmed.startsWith("data:", true)
-    if (!isHttp && !isDataUrl) {
-      showMessage("Unsupported download link")
-      return
-    }
-    mediaDownloader.enqueueDownload(
-      url = trimmed,
-      suggestedFileName = fileName,
-      mimeType = mimeType,
-      referer = referer,
-      contentDisposition = contentDisposition,
-    )
-    showMessage("Downloading — will auto-save to Downloads/NetCruiser")
-  }
-
-  fun cancelDownload(id: Long) {
-    mediaDownloader.cancelDownload(id)
-    showMessage("Download cancelled")
-  }
-
-  /** Resumes a paused/failed HTTP download via HTTP Range when partial bytes exist, or retries cleanly. */
-  fun retryDownload(item: DownloadItemEntity) {
-    viewModelScope.launch {
-      if (item.url.startsWith("data:", ignoreCase = true) && MediaDownloader.parseDataUrl(item.url) == null) {
-        showMessage("Blob/data download expired — please trigger it from the webpage again")
-        return@launch
-      }
-      val referer = activeTab.value.url.takeIf { it.startsWith("http") }
-      mediaDownloader.resumeOrRetryDownload(item, referer)
-      showMessage("Resuming download...")
-    }
-  }
-
-  fun exportDownloadToDevice(item: DownloadItemEntity) {
-    viewModelScope.launch {
-      val ok = withContext(Dispatchers.IO) { mediaDownloader.exportToPublicDownloads(item) }
-      showMessage(
-        if (ok) "Saved to device Downloads/NetCruiser"
-        else "Use Save As to choose a folder on this Android version"
-      )
-    }
-  }
-
-  fun saveDownloadAsUri(item: DownloadItemEntity, destUri: Uri) {
-    viewModelScope.launch {
-      val ok = withContext(Dispatchers.IO) { mediaDownloader.copyDownloadedFileToUri(item, destUri) }
-      showMessage(
-        if (ok) "Saved to selected device folder"
-        else "Could not save file to selected location"
-      )
-    }
-  }
-
-  fun shareDownload(item: DownloadItemEntity) {
-    mediaDownloader.shareDownloadedFile(item)
-  }
-
-  fun deleteDownload(item: DownloadItemEntity) {
-    mediaDownloader.cancelDownload(item.id)
-    viewModelScope.launch {
-      runCatching {
-        val file = File(item.localPath)
-        file.delete()
-        File(file.parentFile, "${file.name}.segmeta").delete()
-      }
-      repository.deleteDownload(item.id)
-    }
-  }
+  fun showContextMenu(target: WebContextMenuTarget) { _contextMenuTarget.value = target }
+  fun dismissContextMenu() { _contextMenuTarget.value = null }
 
   fun toggleBookmark() {
     val tab = activeTab.value
@@ -1278,9 +403,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
-  fun deleteBookmark(id: Long) {
-    viewModelScope.launch { repository.deleteBookmark(id) }
-  }
+  fun deleteBookmark(id: Long) { viewModelScope.launch { repository.deleteBookmark(id) } }
 
   fun wipeSessionCacheAndCookies() {
     webViewPool.wipeAllCacheAndCookies()
@@ -1289,42 +412,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   fun shareCurrentPage() {
     val url = activeTab.value.url
-    if (url.isBlank()) return
-    val intent =
-      Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, activeTab.value.title)
-        putExtra(Intent.EXTRA_TEXT, url)
-      }
-    val chooser =
-      Intent.createChooser(intent, "Share link").apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      }
-    app.startActivity(chooser)
+    if (url.isNotBlank()) playbackActions.shareUrl(url, activeTab.value.title)
   }
 
-  fun setAdBlockerType(type: AdBlockerType) {
+  fun toggleUBlockEnabled(enabled: Boolean) {
     viewModelScope.launch {
-      repository.preferences.setAdBlockerType(type)
+      repository.preferences.setUBlockEnabled(enabled)
       val current = activeTab.value
-      if (!current.isSpeedDial && current.url.isNotBlank()) {
-        reloadTabById(current.id)
-      }
+      if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
+      showMessage(if (enabled) "uBlock Origin enabled" else "uBlock Origin turned off")
+    }
+  }
+
+  fun saveUBlockCustomFilters(rulesText: String) {
+    viewModelScope.launch {
+      repository.preferences.setUBlockCustomFilters(rulesText)
+      UBlockEngine.updateCustomRules(rulesText)
+      webViewPool.syncAdBlockerScripts()
+      val current = activeTab.value
+      if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
+      val customCount = UBlockEngine.getStats().customRules
       showMessage(
-        if (type == AdBlockerType.OFF) "Ad Remover turned off"
-        else "Ad Remover: ${type.displayName} active"
+        if (customCount > 0) "uBlock Origin: $customCount custom rule(s) applied"
+        else "Custom uBlock filters cleared"
       )
     }
   }
 
-  fun toggleLiteMode(enabled: Boolean) {
-    viewModelScope.launch { repository.preferences.setLiteMode(enabled) }
-  }
-
-  fun toggleHttpsOnly(enabled: Boolean) {
-    viewModelScope.launch { repository.preferences.setHttpsOnly(enabled) }
-  }
-
+  fun toggleLiteMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setLiteMode(enabled) } }
+  fun toggleHttpsOnly(enabled: Boolean) { viewModelScope.launch { repository.preferences.setHttpsOnly(enabled) } }
   fun clearSitePermissions() {
     viewModelScope.launch {
       repository.clearAllSitePermissions()
@@ -1332,123 +448,70 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
-  fun proceedWithInsecureHttp(tabId: String, httpUrl: String) {
-    webViewPool.allowInsecureHttpHost(httpUrl)
-    updateTab(tabId) {
-      it.copy(
-        url = httpUrl,
-        isSpeedDial = false,
-        isLoading = true,
-        progress = 10,
-        isSecure = false,
-        httpsWarning = null,
-      )
-    }
-    val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-    loadUrlInActiveEngine(tabId, tab.isIncognito, httpUrl)
-  }
-
-  fun tryHttpsInstead(tabId: String, httpsUrl: String) {
-    updateTab(tabId) {
-      it.copy(
-        url = httpsUrl,
-        isSpeedDial = false,
-        isLoading = true,
-        progress = 10,
-        isSecure = true,
-        httpsWarning = null,
-      )
-    }
-    val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-    loadUrlInActiveEngine(tabId, tab.isIncognito, httpsUrl)
-  }
-
-  fun dismissHttpsWarning(tabId: String) {
-    updateTab(tabId) { it.copy(httpsWarning = null) }
-    val wv = webViewPool.findWebView(tabId)
-    if (wv != null && wv.canGoBack()) {
-      wv.goBack()
-    } else {
-      updateTab(tabId) {
-        it.copy(isSpeedDial = true, title = "Speed Dial", isLoading = false, progress = 0, httpsWarning = null)
-      }
-    }
-  }
-
-  fun respondToSitePermissionPrompt(granted: Boolean, rememberForSite: Boolean) {
-    val prompt = _pendingSitePermissionPrompt.value ?: return
-    _pendingSitePermissionPrompt.value = null
-    prompt.onDecision(granted, rememberForSite)
-  }
-
-  fun onRuntimePermissionsResult(grantResults: Map<String, Boolean>) {
-    val req = _pendingRuntimePermissionRequest.value ?: return
-    _pendingRuntimePermissionRequest.value = null
-    val needsLocation =
-      req.permissions.contains(Manifest.permission.ACCESS_FINE_LOCATION) ||
-        req.permissions.contains(Manifest.permission.ACCESS_COARSE_LOCATION)
-    val locationGranted =
-      if (needsLocation) {
-        grantResults[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-          grantResults[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-          ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED ||
-          ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-      } else {
-        true
-      }
-    val otherGranted =
-      req.permissions
-        .filter {
-          it != Manifest.permission.ACCESS_FINE_LOCATION &&
-            it != Manifest.permission.ACCESS_COARSE_LOCATION
-        }
-        .all { perm ->
-          grantResults[perm] == true ||
-            ContextCompat.checkSelfPermission(app, perm) == PackageManager.PERMISSION_GRANTED
-        }
-    req.onResult(locationGranted && otherGranted)
-  }
-
-  fun toggleDarkWeb(enabled: Boolean) {
-    viewModelScope.launch { repository.preferences.setDarkWeb(enabled) }
-  }
-
+  fun toggleDarkWeb(enabled: Boolean) { viewModelScope.launch { repository.preferences.setDarkWeb(enabled) } }
   fun toggleDesktopMode(enabled: Boolean) {
     viewModelScope.launch {
       repository.preferences.setDesktopMode(enabled)
-      reloadTabById(activeTab.value.id)
+      navActions.reloadTabById(activeTab.value.id)
     }
   }
 
-  fun setSearchEngine(engine: SearchEngine) {
-    viewModelScope.launch { repository.preferences.setSearchEngine(engine) }
-  }
+  fun setSearchEngine(engine: SearchEngine) { viewModelScope.launch { repository.preferences.setSearchEngine(engine) } }
+  fun cycleSearchEngine(step: Int) { setSearchEngine(settings.value.searchEngine.cycled(step)) }
+  fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { repository.preferences.setThemeMode(mode) } }
 
-  fun cycleSearchEngine(step: Int) {
-    val next = settings.value.searchEngine.cycled(step)
-    setSearchEngine(next)
-  }
+  fun showMessage(msg: String) { _toastMessage.value = msg }
+  fun clearMessage() { _toastMessage.value = null }
 
-  fun setThemeMode(mode: AppThemeMode) {
-    viewModelScope.launch { repository.preferences.setThemeMode(mode) }
-  }
+  // ---- Delegated Site Security & Permission Controls ----
+  fun toggleCurrentSiteMediaCompatBypass() = siteControlActions.toggleCurrentSiteMediaCompatBypass()
+  fun toggleCurrentSiteJs() = siteControlActions.toggleCurrentSiteJs()
+  fun toggleCurrentSiteDesktop() = siteControlActions.toggleCurrentSiteDesktop()
+  fun toggleCurrentSiteAdBlockPause() = siteControlActions.toggleCurrentSiteAdBlockPause()
+  fun resetCurrentSiteSettings() = siteControlActions.resetCurrentSiteSettings()
+  fun proceedWithInsecureHttp(tabId: String, httpUrl: String) = siteControlActions.proceedWithInsecureHttp(tabId, httpUrl)
+  fun tryHttpsInstead(tabId: String, httpsUrl: String) = siteControlActions.tryHttpsInstead(tabId, httpsUrl)
+  fun dismissHttpsWarning(tabId: String) = siteControlActions.dismissHttpsWarning(tabId)
+  fun respondToSitePermissionPrompt(granted: Boolean, rememberForSite: Boolean) =
+    siteControlActions.respondToSitePermissionPrompt(granted, rememberForSite)
+  fun onRuntimePermissionsResult(grantResults: Map<String, Boolean>) =
+    siteControlActions.onRuntimePermissionsResult(grantResults)
 
-  fun showMessage(msg: String) {
-    _toastMessage.value = msg
-  }
+  // ---- Delegated Media3 Playback & External Intents ----
+  fun playMediaUrlInternally(url: String, title: String?, kind: MediaKind?, pageUrl: String) =
+    playbackActions.playMediaUrlInternally(url, title, kind, pageUrl)
+  fun openMediaUrlExternally(url: String, title: String?, kind: MediaKind?, pageUrl: String) =
+    playbackActions.openMediaUrlExternally(url, title, kind, pageUrl)
+  fun shareUrl(url: String, title: String? = null) = playbackActions.shareUrl(url, title)
+  fun playDetectedMedia(item: DetectedMediaItem) = playbackActions.playDetectedMedia(item)
+  fun playLocalMediaUri(uri: Uri, title: String, isVideo: Boolean) = playbackActions.playLocalMediaUri(uri, title, isVideo)
+  fun playDownloadedFile(download: DownloadItemEntity) = playbackActions.playDownloadedFile(download)
+  fun openInExternalPlayer(item: DetectedMediaItem) = playbackActions.openInExternalPlayer(item)
+  fun openDownloadInExternalPlayer(download: DownloadItemEntity) = playbackActions.openDownloadInExternalPlayer(download)
+  fun openDownloadedFile(download: DownloadItemEntity) = playbackActions.openDownloadedFile(download)
+  fun openDirectUrlInExternalPlayer(rawUrl: String) = playbackActions.openDirectUrlInExternalPlayer(rawUrl)
 
-  fun clearMessage() {
-    _toastMessage.value = null
-  }
+  // ---- Delegated Media Sniffing & Downloads ----
+  fun rescanActivePageMedia() = mediaActions.rescanActivePageMedia()
+  fun resolveMediaOrPlaylistUrl(rawUrl: String) = mediaActions.resolveMediaOrPlaylistUrl(rawUrl)
+  fun requeryAllMediaSizes() = mediaActions.requeryAllMediaSizes()
+  fun streamDirectMediaUrl(url: String) = mediaActions.streamDirectMediaUrl(url)
+  fun downloadMedia(
+    url: String,
+    fileName: String? = null,
+    mimeType: String = "application/octet-stream",
+    referer: String? = activeTab.value.url.takeIf { it.startsWith("http") },
+    contentDisposition: String? = null,
+  ) = mediaActions.downloadMedia(url, fileName, mimeType, referer, contentDisposition)
+  fun cancelDownload(id: Long) = mediaActions.cancelDownload(id)
+  fun retryDownload(item: DownloadItemEntity) = mediaActions.retryDownload(item)
+  fun exportDownloadToDevice(item: DownloadItemEntity) = mediaActions.exportDownloadToDevice(item)
+  fun saveDownloadAsUri(item: DownloadItemEntity, destUri: Uri) = mediaActions.saveDownloadAsUri(item, destUri)
+  fun shareDownload(item: DownloadItemEntity) = mediaActions.shareDownload(item)
+  fun deleteDownload(item: DownloadItemEntity) = mediaActions.deleteDownload(item)
 
   // ---- Delegated VPN / Proxy Operations ----
-  fun onVpnSheetOpened() {
-    openSheet(BrowserSheet.VPN)
-    refreshExitIp()
-  }
-
+  fun onVpnSheetOpened() { openSheet(BrowserSheet.VPN); refreshExitIp() }
   fun toggleAutoWireGuardOnLaunch(enabled: Boolean) = vpnCoordinator.toggleAutoWireGuardOnLaunch(enabled)
   fun toggleWireGuardKillSwitch(enabled: Boolean) = vpnCoordinator.toggleWireGuardKillSwitch(enabled)
   fun resetWireGuardKillSwitch() = vpnCoordinator.resetKillSwitch()
@@ -1474,9 +537,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun autoConnectFastestRelay(reloadActiveTab: Boolean = false, fastStartup: Boolean = false) =
     vpnCoordinator.autoConnectFastestRelay(reloadActiveTab, fastStartup)
   fun rotateToNextProxy(reloadActiveTab: Boolean = false) = vpnCoordinator.rotateToNextProxy(reloadActiveTab)
-  fun connectRelay(relay: PublicRelayNode, reloadActiveTab: Boolean = false) =
-    vpnCoordinator.connectRelay(relay, reloadActiveTab)
+  fun connectRelay(relay: PublicRelayNode, reloadActiveTab: Boolean = false) = vpnCoordinator.connectRelay(relay, reloadActiveTab)
   fun disconnectRelay() = vpnCoordinator.disconnectRelay()
+
+  // ---- Delegated Social Hub & Autofill ----
+  fun refreshSocialAppStates() = socialActions.refreshSocialAppStates()
+  fun toggleSocialSidebar() = socialActions.toggleSocialSidebar()
+  fun closeSocialSidebar() = socialActions.closeSocialSidebar()
+  fun openSocialInBrowser(shortcut: SocialAppShortcut) = socialActions.openSocialInBrowser(shortcut)
+  fun launchInstalledSocialApp(shortcut: SocialAppShortcut) = socialActions.launchInstalledSocialApp(shortcut)
+  fun triggerSocialAutofill() = socialActions.triggerSocialAutofill()
+  fun openDeviceAutofillSettings() = socialActions.openDeviceAutofillSettings()
 
   fun exitAndEraseAllData(onComplete: () -> Unit) {
     _activeSheet.value = BrowserSheet.NONE
@@ -1519,63 +590,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val unsupported = android.net.TrafficStats.UNSUPPORTED.toLong()
     if (rx == unsupported || tx == unsupported || rx < 0L || tx < 0L) return null
     return rx + tx
-  }
-
-  fun refreshSocialAppStates() {
-    _socialApps.value = SocialHubHelper.buildShortcuts(app)
-    _hasSystemAutofill.value = SocialHubHelper.isAutofillEnabled(app)
-  }
-
-  fun toggleSocialSidebar() {
-    val next = !_socialSidebarOpen.value
-    if (next) refreshSocialAppStates()
-    _socialSidebarOpen.value = next
-  }
-
-  fun closeSocialSidebar() {
-    _socialSidebarOpen.value = false
-  }
-
-  fun openSocialInBrowser(shortcut: SocialAppShortcut) {
-    _socialSidebarOpen.value = false
-    navigate(shortcut.webUrl)
-  }
-
-  fun launchInstalledSocialApp(shortcut: SocialAppShortcut) {
-    val launchIntent = app.packageManager.getLaunchIntentForPackage(shortcut.packageName)
-    if (launchIntent != null) {
-      launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      runCatching { app.startActivity(launchIntent) }
-        .onFailure { navigate(shortcut.webUrl) }
-      _socialSidebarOpen.value = false
-    } else {
-      showMessage("${shortcut.name} app not installed — opening web version")
-      openSocialInBrowser(shortcut)
-    }
-  }
-
-  fun triggerSocialAutofill() {
-    val tab = activeTab.value
-    if (tab.isSpeedDial) {
-      showMessage("Open Instagram or Facebook first, then tap Autofill Login")
-      return
-    }
-    refreshSocialAppStates()
-    val requested = webViewPool.requestAutofill(tab.id)
-    if (requested) {
-      _socialSidebarOpen.value = false
-      showMessage("System Autofill triggered — tap email or password box to fill saved login")
-    } else if (!_hasSystemAutofill.value) {
-      openDeviceAutofillSettings()
-    } else {
-      showMessage("Tap the username or password box on the page to trigger device Autofill")
-    }
-  }
-
-  fun openDeviceAutofillSettings() {
-    if (!SocialHubHelper.openAutofillSettings(app)) {
-      showMessage("Open Android Settings > Passwords & accounts to enable Autofill")
-    }
   }
 
   private fun updateTab(tabId: String, transform: (BrowserTabState) -> BrowserTabState) {

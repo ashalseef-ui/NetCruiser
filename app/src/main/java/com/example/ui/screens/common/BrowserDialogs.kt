@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +38,7 @@ import com.example.ui.theme.LocalVoltColors
 
 /** Compact metric tile used in the Security & Privacy telemetry header. */
 @Composable
-internal fun TelemetryCard(
+fun TelemetryCard(
   label: String,
   value: String,
   tint: Color,
@@ -74,7 +74,7 @@ internal fun TelemetryCard(
 
 /** Standard icon + title + subtitle + Switch row shared across Settings and Site Controls. */
 @Composable
-internal fun SettingToggleRow(
+fun SettingToggleRow(
   icon: ImageVector,
   title: String,
   subtitle: String,

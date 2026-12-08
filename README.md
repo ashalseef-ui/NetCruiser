@@ -9,6 +9,7 @@ NetCruiser is a privacy-focused Android web browser built with Kotlin and Jetpac
   - WireGuard VPN via Cloudflare WARP (experimental registration endpoint) or imported `.conf` profiles, with IPv6 `::/0` routing and browser-level drop detection Kill Switch.
   - Public HTTP/SOCKS5 relay scanner (DE & IN prioritized) and Private Auth proxy support, with plain-HTTP safety warnings over public relays.
   - Local Encrypted DNS-over-HTTPS (DoH) VPN service with 9 selectable providers.
+- **uBlock Origin Content Blocker (Enabled on Startup)**: Parses EasyList/EasyPrivacy/uBO network & exception rules, `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic element hiding, `##+js(...)` scriptlets, per-site pause toggles, and custom My Filters rules.
 - **Lite Data Saver Mode**: Text-first browsing that skips remote images (returning a `200 OK` 1x1 transparent GIF placeholder) and webfonts.
 - **Security & Per-Site Controls**: AES-256-GCM credential encryption at rest via `AndroidKeyStore`, optional HTTPS-Only upgrade mode with fallback warnings, per-site JavaScript / Desktop Mode / Media Bypass overrides, per-site Camera/Microphone/Location permission prompts, hardened `WebMessageListener` JS bridge, and one-tap **Exit & Erase** trace cleanup.
 - **Graphite Ember & Alabaster Paper UI**: Dual dark/light Material 3 themes with Start Page Speed Dial, floating bottom Omnibox Dock, adaptive tablet NavigationRail, and Social Hub sidebar.

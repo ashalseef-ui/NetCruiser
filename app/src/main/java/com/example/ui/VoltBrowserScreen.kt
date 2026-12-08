@@ -60,20 +60,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.WebContextMenuTarget
 import com.example.ui.components.EdgeGestureOverlay
-import com.example.ui.components.OmniboxDock
-import com.example.ui.components.extractHost
-import com.example.ui.screens.AddSpeedDialDialog
-import com.example.ui.screens.ExitConfirmDialog
-import com.example.ui.screens.FreePublicVpnSheet
-import com.example.ui.screens.LibrarySettingsSheet
-import com.example.ui.screens.MediaHubSheet
-import com.example.ui.screens.MediaPlayerOverlay
-import com.example.ui.screens.MiniMediaPlayerBar
-import com.example.ui.screens.SecurityTelemetrySheet
-import com.example.ui.screens.SocialSidebarOverlay
-import com.example.ui.screens.SpeedDialHome
-import com.example.ui.screens.TabSwitcherOverlay
-import com.example.ui.screens.WebContextMenuSheet
+import com.example.ui.screens.home.SpeedDialHome
+import com.example.ui.screens.media.MediaPlayerOverlay
+import com.example.ui.screens.media.MiniMediaPlayerBar
+import com.example.ui.screens.social.SocialSidebarOverlay
+import com.example.ui.screens.tabs.TabSwitcherOverlay
 import com.example.ui.theme.LocalVoltColors
 
 /**
@@ -262,33 +253,15 @@ fun VoltBrowserScreen(
               )
             }
             if (showPhoneBottomDock) {
-              OmniboxDock(
-                tab = activeTab,
+              BrowserOmniboxHost(
+                viewModel = viewModel,
+                activeTab = activeTab,
                 tabCount = tabs.size,
                 previousTabTitle = previousTabTitle,
                 nextTabTitle = nextTabTitle,
-                searchEngine = settings.searchEngine,
-                adBlockerType = settings.adBlockerType,
+                settings = settings,
                 isVpnActive = vpnState.isAnyProtectionActive,
                 showBottomNavControls = true,
-                onNavigate = viewModel::navigate,
-                onQueryChange = viewModel::onOmniboxQueryChanged,
-                onSelectSearchEngine = viewModel::setSearchEngine,
-                onCycleSearchEngine = viewModel::cycleSearchEngine,
-                onBack = { viewModel.goBack() },
-                onForward = viewModel::goForward,
-                onReloadOrStop = viewModel::reloadOrStop,
-                onHardReload = viewModel::hardReloadActiveTab,
-                onHome = viewModel::goHome,
-                onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
-                onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
-                onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
-                onOpenMediaHub = { viewModel.openSheet(BrowserSheet.MEDIA_HUB) },
-                onOpenTabs = { viewModel.openSheet(BrowserSheet.TAB_SWITCHER) },
-                onOpenMenu = { viewModel.openSheet(BrowserSheet.LIBRARY_SETTINGS) },
-                onShowToast = viewModel::showMessage,
-                onSwipeLeft = viewModel::switchToNextTab,
-                onSwipeRight = viewModel::switchToPreviousTab,
               )
             }
           }
@@ -329,33 +302,15 @@ fun VoltBrowserScreen(
               .let { if (!isWideScreen && !bottomBarConsumesNavInset) it.imePadding() else it }
         ) {
           if (isWideScreen && !isInPipMode && !isBrowserFullscreen) {
-            OmniboxDock(
-              tab = activeTab,
+            BrowserOmniboxHost(
+              viewModel = viewModel,
+              activeTab = activeTab,
               tabCount = tabs.size,
               previousTabTitle = previousTabTitle,
               nextTabTitle = nextTabTitle,
-              searchEngine = settings.searchEngine,
-              adBlockerType = settings.adBlockerType,
+              settings = settings,
               isVpnActive = vpnState.isAnyProtectionActive,
               showBottomNavControls = false,
-              onNavigate = viewModel::navigate,
-              onQueryChange = viewModel::onOmniboxQueryChanged,
-              onSelectSearchEngine = viewModel::setSearchEngine,
-              onCycleSearchEngine = viewModel::cycleSearchEngine,
-              onBack = { viewModel.goBack() },
-              onForward = viewModel::goForward,
-              onReloadOrStop = viewModel::reloadOrStop,
-              onHardReload = viewModel::hardReloadActiveTab,
-              onHome = viewModel::goHome,
-              onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
-              onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
-              onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
-              onOpenMediaHub = { viewModel.openSheet(BrowserSheet.MEDIA_HUB) },
-              onOpenTabs = { viewModel.openSheet(BrowserSheet.TAB_SWITCHER) },
-              onOpenMenu = { viewModel.openSheet(BrowserSheet.LIBRARY_SETTINGS) },
-              onShowToast = viewModel::showMessage,
-              onSwipeLeft = viewModel::switchToNextTab,
-              onSwipeRight = viewModel::switchToPreviousTab,
             )
           }
 
@@ -554,190 +509,23 @@ fun VoltBrowserScreen(
       }
     }
 
-    when (activeSheet) {
-      BrowserSheet.MEDIA_HUB -> {
-        MediaHubSheet(
-          detectedMedia = activeTab.detectedMedia,
-          isScanningMedia = activeTab.isScanningMedia,
-          downloads = downloads,
-          currentHost = if (activeTab.isSpeedDial) "" else extractHost(activeTab.url),
-          isSiteBypassEnabled = activeTab.isMediaCompatBypassEnabled,
-          onToggleSiteBypass = viewModel::toggleCurrentSiteMediaCompatBypass,
-          onRescanPage = viewModel::rescanActivePageMedia,
-          onResolvePlaylistUrl = viewModel::resolveMediaOrPlaylistUrl,
-          onRequerySizes = viewModel::requeryAllMediaSizes,
-          onPlayDetected = viewModel::playDetectedMedia,
-          onOpenExternalDetected = viewModel::openInExternalPlayer,
-          onDownloadDetected = { item ->
-            viewModel.downloadMedia(item.url, item.title, item.mimeType, item.sourcePageUrl)
-          },
-          onDownloadDirectUrl = { url -> viewModel.downloadMedia(url = url) },
-          onStreamDirectUrl = viewModel::streamDirectMediaUrl,
-          onOpenExternalDirectUrl = viewModel::openDirectUrlInExternalPlayer,
-          onCancelDownload = viewModel::cancelDownload,
-          onRetryDownload = viewModel::retryDownload,
-          onPlayDownload = viewModel::playDownloadedFile,
-          onOpenExternalDownload = viewModel::openDownloadInExternalPlayer,
-          onOpenDownload = viewModel::openDownloadedFile,
-          onExportDownload = viewModel::exportDownloadToDevice,
-          onSaveDownloadAs = viewModel::saveDownloadAsUri,
-          onShareDownload = viewModel::shareDownload,
-          onDeleteDownload = viewModel::deleteDownload,
-          onPlayLocalUri = viewModel::playLocalMediaUri,
-          onLongPressDetectedMedia = { item ->
-            viewModel.showContextMenu(
-              WebContextMenuTarget(
-                pageUrl = item.sourcePageUrl,
-                mediaUrl = item.url,
-                mediaKind = item.kind,
-                mediaTitle = item.title,
-                imageUrl = item.posterUrl,
-              )
-            )
-          },
-          onCopyUrlToast = { viewModel.showMessage("Media URL copied") },
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      BrowserSheet.SECURITY_TELEMETRY -> {
-        SecurityTelemetrySheet(
-          tab = activeTab,
-          settings = settings,
-          sessionDataUsedBytes = sessionDataUsedBytes,
-          onSelectAdBlockerType = viewModel::setAdBlockerType,
-          onToggleLiteMode = viewModel::toggleLiteMode,
-          onToggleHttpsOnly = viewModel::toggleHttpsOnly,
-          onToggleDarkWeb = viewModel::toggleDarkWeb,
-          onToggleSiteAdBlockPause = viewModel::toggleCurrentSiteAdBlockPause,
-          onToggleSiteJs = viewModel::toggleCurrentSiteJs,
-          onToggleSiteDesktop = viewModel::toggleCurrentSiteDesktop,
-          onToggleSiteMediaBypass = viewModel::toggleCurrentSiteMediaCompatBypass,
-          onResetSiteSettings = viewModel::resetCurrentSiteSettings,
-          onClearSitePermissions = viewModel::clearSitePermissions,
-          onWipeSessionNow = viewModel::wipeSessionCacheAndCookies,
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      BrowserSheet.LIBRARY_SETTINGS -> {
-        LibrarySettingsSheet(
-          activeTab = activeTab,
-          isBookmarked = isBookmarked,
-          isBrowserFullscreen = isBrowserFullscreen,
-          sessionDataUsedBytes = sessionDataUsedBytes,
-          settings = settings,
-          bookmarks = bookmarks,
-          onToggleBookmark = viewModel::toggleBookmark,
-          onSharePage = viewModel::shareCurrentPage,
-          onOpenFindInPage = { viewModel.toggleFindInPage(true) },
-          onToggleDesktopMode = viewModel::toggleDesktopMode,
-          onToggleBrowserFullscreen = { viewModel.toggleBrowserFullscreen() },
-          onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
-          onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
-          onOpenUrl = viewModel::navigate,
-          onDeleteBookmark = viewModel::deleteBookmark,
-          onToggleLiteMode = viewModel::toggleLiteMode,
-          onSelectSearchEngine = viewModel::setSearchEngine,
-          onSelectThemeMode = viewModel::setThemeMode,
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      BrowserSheet.ADD_SPEED_DIAL -> {
-        AddSpeedDialDialog(
-          onConfirm = viewModel::addSpeedDial,
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      BrowserSheet.VPN -> {
-        FreePublicVpnSheet(
-          state = vpnState,
-          settings = settings,
-          onConnectWarp = { runWithVpnConsent { viewModel.connectCloudflareWarp() } },
-          onConnectSavedCustomWg = { runWithVpnConsent { viewModel.connectSavedCustomWireGuard() } },
-          onConnectCustomWgConf = { conf, name ->
-            runWithVpnConsent { viewModel.connectCustomWireGuardConf(conf, name) }
-          },
-          onDisconnectWireGuard = { viewModel.disconnectWireGuard() },
-          onToggleAutoWireGuardOnLaunch = viewModel::toggleAutoWireGuardOnLaunch,
-          onToggleWireGuardKillSwitch = viewModel::toggleWireGuardKillSwitch,
-          onResetKillSwitch = viewModel::resetWireGuardKillSwitch,
-          onRefreshRelays = viewModel::refreshPublicRelays,
-          onAutoConnectFastestRelay = { viewModel.autoConnectFastestRelay(reloadActiveTab = false) },
-          onRotateProxy = { viewModel.rotateToNextProxy(reloadActiveTab = false) },
-          onConnectRelay = { relay -> viewModel.connectRelay(relay, reloadActiveTab = false) },
-          onDisconnectRelay = viewModel::disconnectRelay,
-          onToggleAutoProxyFailover = viewModel::toggleAutoProxyFailover,
-          onToggleAutoProxyOnLaunch = viewModel::toggleAutoProxyOnLaunch,
-          onToggleAutoDnsVpnOnLaunch = { enable ->
-            viewModel.toggleAutoDnsVpnOnLaunch(enable)
-            if (enable && !vpnState.isDnsVpnActive && !vpnState.isWireGuardActive) {
-              runWithVpnConsent { viewModel.startDnsVpnService() }
-            }
-          },
-          onConfirmPublicProxyWarning = viewModel::markPublicProxyWarned,
-          onSelectProtocolFilter = viewModel::setProxyProtocolFilter,
-          onSelectCountryFilter = viewModel::setProxyCountryFilter,
-          onConnectCustomProxy = viewModel::connectCustomProxy,
-          onToggleDnsVpn = { enable ->
-            if (enable) {
-              runWithVpnConsent { viewModel.startDnsVpnService() }
-            } else {
-              viewModel.stopDnsVpn()
-            }
-          },
-          onSelectDohProvider = viewModel::selectDohProvider,
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      BrowserSheet.EXIT_CONFIRM -> {
-        ExitConfirmDialog(
-          isErasing = isErasingOnExit,
-          onConfirm = {
-            if (!isErasingOnExit) {
-              isErasingOnExit = true
-              viewModel.exitAndEraseAllData {
-                isErasingOnExit = false
-                (context as? Activity)?.finishAndRemoveTask()
-              }
-            }
-          },
-          onDismiss = viewModel::closeSheet,
-        )
-      }
-      else -> Unit
-    }
-
-    contextMenuTarget?.let { target ->
-      WebContextMenuSheet(
-        target = target,
-        onOpenCurrentTab = viewModel::navigate,
-        onOpenNewTab = { url, incognito ->
-          viewModel.newTab(isIncognito = incognito, initialUrl = url)
-        },
-        onPlayMediaInternal = viewModel::playMediaUrlInternally,
-        onOpenMediaExternal = viewModel::openMediaUrlExternally,
-        onDownloadUrl = { url, title, mime, referer ->
-          viewModel.downloadMedia(
-            url = url,
-            fileName = title,
-            mimeType = mime,
-            referer = referer,
-          )
-        },
-        onShareUrl = viewModel::shareUrl,
-        onDeleteBookmark = { id ->
-          viewModel.deleteBookmark(id)
-          viewModel.showMessage("Removed from Workspace")
-        },
-        onCopiedToast = { msg -> viewModel.showMessage(msg) },
-        onDismiss = viewModel::dismissContextMenu,
-      )
-    }
-
-    pendingSitePermissionPrompt?.let { prompt ->
-      SitePermissionPromptDialog(
-        prompt = prompt,
-        onDecision = viewModel::respondToSitePermissionPrompt,
-      )
-    }
+    BrowserSheetHost(
+      viewModel = viewModel,
+      context = context,
+      activeSheet = activeSheet,
+      activeTab = activeTab,
+      settings = settings,
+      bookmarks = bookmarks,
+      downloads = downloads,
+      isBookmarked = isBookmarked,
+      isBrowserFullscreen = isBrowserFullscreen,
+      sessionDataUsedBytes = sessionDataUsedBytes,
+      vpnState = vpnState,
+      isErasingOnExit = isErasingOnExit,
+      onSetErasingOnExit = { isErasingOnExit = it },
+      runWithVpnConsent = runWithVpnConsent,
+      contextMenuTarget = contextMenuTarget,
+      pendingSitePermissionPrompt = pendingSitePermissionPrompt,
+    )
   }
 }

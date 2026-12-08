@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.common
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,6 +56,7 @@ import com.example.data.MediaKind
 import com.example.data.WebContextMenuTarget
 import com.example.ui.theme.LocalVoltColors
 
+/** Long-press context action sheet for WebView links, media elements, images, and workspace tiles. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WebContextMenuSheet(
@@ -228,10 +229,7 @@ fun WebContextMenuSheet(
         val canTabOpen = navUrl.startsWith("http://", true) || navUrl.startsWith("https://", true)
         if (canTabOpen) {
           if (isMediaTarget) {
-            HorizontalDivider(
-              modifier = Modifier.padding(vertical = 2.dp),
-              color = voltColors.cardBorder,
-            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
           }
           ContextMenuActionRow(
             icon = Icons.Default.Language,
@@ -282,11 +280,7 @@ fun WebContextMenuSheet(
           title = if (isMediaTarget) "Copy Media Link" else "Copy Link Address",
           accentColor = MaterialTheme.colorScheme.onSurface,
           onClick = {
-            copyText(
-              "link",
-              navUrl,
-              if (isMediaTarget) "Media link copied" else "Link copied",
-            )
+            copyText("link", navUrl, if (isMediaTarget) "Media link copied" else "Link copied")
           },
           testTag = "context_copy_link",
         )
@@ -313,10 +307,7 @@ fun WebContextMenuSheet(
       if (hasImage) {
         val imgUrl = target.imageUrl!!
         if (!navUrl.isNullOrBlank() || isMediaTarget) {
-          HorizontalDivider(
-            modifier = Modifier.padding(vertical = 2.dp),
-            color = voltColors.cardBorder,
-          )
+          HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
         }
         ContextMenuActionRow(
           icon = Icons.Default.Image,
@@ -357,10 +348,7 @@ fun WebContextMenuSheet(
       }
 
       if (target.bookmarkId != null && onDeleteBookmark != null) {
-        HorizontalDivider(
-          modifier = Modifier.padding(vertical = 2.dp),
-          color = voltColors.cardBorder,
-        )
+        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
         ContextMenuActionRow(
           icon = Icons.Default.DeleteOutline,
           title = "Remove from Workspace",

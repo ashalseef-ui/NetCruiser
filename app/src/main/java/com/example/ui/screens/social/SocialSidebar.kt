@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.social
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntOffsetAsState
@@ -75,6 +75,7 @@ import com.example.data.SocialAppShortcut
 import com.example.ui.theme.LocalVoltColors
 import kotlin.math.roundToInt
 
+/** Edge-dockable Social Hub drawer and draggable tab handle for quick social switching & Autofill. */
 @Composable
 fun SocialSidebarOverlay(
   isOpen: Boolean,

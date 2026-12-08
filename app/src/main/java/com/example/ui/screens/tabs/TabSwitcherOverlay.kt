@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.example.ui.screens.tabs
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,6 +73,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+/** Fullscreen adaptive tab deck with Standard/Private filters and swipe-to-close gestures. */
 @Composable
 fun TabSwitcherOverlay(
   tabs: List<BrowserTabState>,
@@ -104,7 +104,6 @@ fun TabSwitcherOverlay(
     color = MaterialTheme.colorScheme.background,
   ) {
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-      // Header
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,7 +177,6 @@ fun TabSwitcherOverlay(
         }
       }
 
-      // Segmented Workspace Filter Pills
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -199,8 +197,7 @@ fun TabSwitcherOverlay(
                 1.dp,
                 if (selected) accent.copy(alpha = 0.65f) else voltColors.cardBorder,
               ),
-            modifier =
-              Modifier.clip(RoundedCornerShape(100.dp)).clickable { filterMode = idx },
+            modifier = Modifier.clip(RoundedCornerShape(100.dp)).clickable { filterMode = idx },
           ) {
             Text(
               text = label,
@@ -317,7 +314,6 @@ fun TabSwitcherOverlay(
                 color = voltColors.cardSurface,
               ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                  // Top Architectural Accent Strip
                   Box(
                     modifier =
                       Modifier.fillMaxWidth()
@@ -441,7 +437,6 @@ fun TabSwitcherOverlay(
         }
       }
 
-      // Bottom Split Action Pill Bar
       Surface(
         color = voltColors.dockSurface,
         border = BorderStroke(1.dp, voltColors.cardBorder.copy(alpha = 0.6f)),
