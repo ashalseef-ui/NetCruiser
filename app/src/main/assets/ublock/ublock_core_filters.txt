@@ -1,8 +1,8 @@
 ! Title: NetCruiser uBlock Origin Core Filter List
 ! Version: 2026.12
-! Combines uBlock Filters, EasyList, EasyPrivacy, Peter Lowe, Badware/Popunders & Annoyances
+! uBlock Origin Filters: $important overrides, $redirect surrogates, surgical video ad rules, popunders & ##+js() scriptlets
 
-! === Ad Networks & Programmatic Exchanges ===
+! === uBlock Origin Core Ad & Malvertising Filters ===
 ||doubleclick.net^
 ||googlesyndication.com^$redirect=googlesyndication_adsbygoogle.js
 ||googleadservices.com^
@@ -13,167 +13,12 @@
 ||pagead2.googlesyndication.com^$script,redirect=googlesyndication_adsbygoogle.js
 ||tpc.googlesyndication.com^
 ||ads.youtube.com^
-||google-analytics.com^$script,redirect=google-analytics_analytics.js
-||ssl.google-analytics.com^$script,redirect=google-analytics_analytics.js
-||googletagmanager.com^$script,redirect=googletagmanager_gtm.js
 ||googletagservices.com^$script,redirect=googletagservices_gpt.js
 ||imasdk.googleapis.com^$script,redirect=google-ima.js
-||admob.com^
 ||2mdn.net^
-||facebook.net^
-||connect.facebook.net^$third-party
-||pixel.facebook.com^
-||an.facebook.com^
 ||amazon-adsystem.com^
-||bat.bing.com^
-||ads.msn.com^
-||c.msn.com^
-||adnxs.com^
-||criteo.com^
-||criteo.net^
-||taboola.com^
-||outbrain.com^
-||outbrainimg.com^
-||pubmatic.com^
-||rubiconproject.com^
-||openx.net^
-||casalemedia.com^
-||scorecardresearch.com^
-||quantserve.com^
-||adroll.com^
-||media.net^
-||revcontent.com^
-||mgid.com^
-||unityads.unity3d.com^
-||applovin.com^
-||adcolony.com^
-||vungle.com^
-||ironsrc.com^
-||inmobi.com^
-||chartboost.com^
-||mopub.com^
-||ads.yahoo.com^
-||advertising.com^
-||adtechus.com^
-||serving-sys.com^
-||flashtalking.com^
-||adform.net^
-||innovid.com^
-||fwmrm.net^
-||moatads.com^
-||doubleverify.com^
-||adsafeprotected.com^
-||zedo.com^
-||yieldmo.com^
-||sharethrough.com^
-||3lift.com^
-||lijit.com^
-||sovrn.com^
-||bidswitch.net^
-||gumgum.com^
-||kargo.com^
-||nativo.com^
-||zemanta.com^
-||teads.tv^
-||smartadserver.com^
-||spotxchange.com^
-||springserve.com^
 
-! === Privacy, Behavioral Tracking, Telemetry & Session Replay ===
-||analytics.tiktok.com^
-||ads.tiktok.com^
-||business-api.tiktok.com^
-||tr.snapchat.com^
-||sc-static.net^
-||ct.pinterest.com^
-||ads.pinterest.com^
-||ads-twitter.com^
-||analytics.twitter.com^
-||ads.linkedin.com^
-||px.ads.linkedin.com^
-||snap.licdn.com^
-||alb.reddit.com^
-||events.redditmedia.com^
-||pixel.redditmedia.com^
-||app.link^$third-party
-||bnc.lt^
-||branch.io^
-||appsflyer.com^
-||adjust.com^
-||kochava.com^
-||singular.net^
-||tenjin.com^
-||hotjar.com^
-||fullstory.com^
-||mouseflow.com^
-||luckyorange.com^
-||crazyegg.com^
-||clarity.ms^
-||mixpanel.com^
-||amplitude.com^
-||segment.com^$third-party
-||segment.io^
-||heapanalytics.com^
-||logrocket.com^
-||lr-ingest.io^
-||bugsnag.com^$third-party
-||sentry.io^$third-party
-||sentry-cdn.com^$third-party
-||nr-data.net^
-||js-agent.newrelic.com^
-||chartbeat.com^
-||chartbeat.net^
-||parsely.com^
-||omtrdc.net^
-||2o7.net^
-||demdex.net^
-||everesttech.net^
-||krxd.net^
-||bluekai.com^
-||crwdcntrl.net^
-||rlcdn.com^
-||tapad.com^
-||exelator.com^
-||agkn.com^
-||mathtag.com^
-||rfihub.com^
-||turn.com^
-||contextweb.com^
-||simpli.fi^
-||eyeota.net^
-||adsrvr.org^
-||liadm.com^
-||id5-sync.com^
-||c.bing.com^
-||browser.events.data.msn.com^
-||events.data.microsoft.com^
-||vortex.data.microsoft.com^
-||app-measurement.com^
-||firebaseinstallations.googleapis.com^
-||braze.com^
-||clevertap.com^
-||onesignal.com^$third-party
-||intercom.io^$third-party
-||drift.com^$third-party
-||driftt.com^
-||permutive.com^
-||connatix.com^
-||primis.tech^
-||aniview.com^
-||lkqd.net^
-||tidaltv.com^
-||adswizz.com^
-||vidoomy.com^
-||vlyby.com^
-||seedtag.com^
-||playbuzz.com^
-||skimresources.com^
-||viglink.com^
-||narrativ.com^
-||narrativ.io^
-||narrativ.net^
-
-! === Popunders, Redirect Hijackers, Push-Spam & Malvertising ===
+! === uBO Badware, Popunders, Push-Spam & Redirect Hijackers ===
 ||popads.net^$important
 ||popcash.net^$important
 ||propellerads.com^$important
@@ -181,7 +26,6 @@
 ||onclkds.com^$important
 ||monetag.com^$important
 ||alwingulla.com^$important
-||glomex.com^
 ||hilltopads.net^$important
 ||exoclick.com^$important
 ||realsrv.com^$important
@@ -224,20 +68,6 @@
 ||rollerads.com^$important
 ||push.house^$important
 
-! === Cookie / Consent Nags & Overlay Trackers ===
-||cookiebot.com^
-||cookielaw.org^
-||optanon.blob.core.windows.net^
-||didomi.io^
-||sdk.privacy-center.org^
-||trustarc.com^
-||consensu.org^
-||usercentrics.eu^
-||termly.io^$third-party
-||iubenda.com^$third-party
-||cmp.quantcast.com^
-||cdn.privacy-mgmt.com^
-
 ! === YouTube & Video Ad Endpoints (Surgical, Zero Playback Breakage) ===
 ||youtube.com/pagead/$important
 ||youtube.com/ptracking$important
@@ -256,18 +86,13 @@
 ||googlevideo.com/videoplayback*&oad=$important
 ||googlevideo.com/videoplayback*&ad_type=$important
 
-! === Generic EasyList Path & Filename Filters ===
+! === uBO Surrogate & Scriptlet-Backed Ad Endpoints ===
 /pagead/$third-party
 /gampad/$third-party
 /pubads/$third-party
-/adsense/
-/adserver/
-/adservice/
-/adsystem/
 /adsbygoogle.js
 /gpt.js
 /ima3.js
-/fbevents.js
 /prebid.js$script
 /openrtb
 /vast.xml
@@ -275,14 +100,8 @@
 /popunder
 /afu.php
 /ad_break
-/sponsored_ads/
-/nativeads/
-/pixel.gif$image
-/pixel.png$image
-/clicktrack$third-party
-/trackclick$third-party
 
-! === URL Tracking Parameter Stripping ($removeparam) ===
+! === uBO Core Query Parameter Stripping ($removeparam) ===
 *$removeparam=fbclid
 *$removeparam=gclid
 *$removeparam=dclid
@@ -298,38 +117,9 @@
 *$removeparam=_hsenc
 *$removeparam=mkt_tok
 
-! === Cosmetic Element Hiding Rules ===
+! === uBlock Origin Video & Ad-Slot Cosmetic Rules ===
 ##ins.adsbygoogle
 ##.adsbygoogle
-##iframe[src*="doubleclick.net"]
-##iframe[src*="googlesyndication.com"]
-##iframe[src*="googleadservices.com"]
-##iframe[src*="adnxs.com"]
-##iframe[src*="taboola.com"]
-##iframe[src*="outbrain.com"]
-##iframe[src*="mgid.com"]
-##iframe[src*="exoclick.com"]
-##iframe[src*="adsterra.com"]
-##iframe[id^="google_ads_iframe"]
-##div[id^="div-gpt-ad"]
-##div[id^="google_ads_"]
-##.taboola-widget
-###taboola-below-article-thumbnails
-##[id^="taboola-"]
-##.OUTBRAIN
-##[data-widget-id^="outbrain"]
-##[id^="M"][id*="ScriptRootC"]
-##.mgbox
-##.rc-wc
-##[data-ad-slot]
-##[data-ad-unit]
-##[data-google-query-id]
-##.ad-banner
-##.ad-slot
-##.ad-wrapper
-##.ad-container
-##.sponsored-ads
-##.sticky-bottom-ad
 ##ytd-ad-slot-renderer
 ##ytd-banner-promo-renderer
 ##ytd-promoted-sparkles-web-renderer
@@ -338,21 +128,8 @@
 ###player-ads
 ##.ytp-ad-overlay-container
 ##.ytp-ad-message-container
-###onetrust-consent-sdk
-###CybotCookiebotDialog
-###CybotCookiebotDialogBodyUnderlay
-##.qc-cmp2-container
-##.fc-consent-root
-###didomi-host
-##.truste_overlay
-##.truste_box_overlay
-##[id*="sp_message_container"]
-##div[class*="cookie-banner"]
-##div[id*="cookie-banner"]
-##div[class*="consent-banner"]
-##div[id*="consent-banner"]
 
-! === uBlock Origin Scriptlets (##+js) ===
+! === uBlock Origin Anti-Adblock & Anti-Popunder Scriptlets (##+js) ===
 ##+js(set, canRunAds, true)
 ##+js(set, isAdBlockActive, false)
 ##+js(set, adblock, false)

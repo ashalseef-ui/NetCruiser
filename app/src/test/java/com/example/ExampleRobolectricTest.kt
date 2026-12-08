@@ -9,6 +9,7 @@ import com.example.browser.MediaSniffer
 import com.example.browser.PlaylistResolver
 import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
+import com.example.browser.ublock.AdBlockSolution
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.DetectedMediaItem
 import com.example.data.MediaKind
@@ -42,24 +43,87 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `ublock origin engine enabled on startup parses filter syntax blocks ads strips params returns surrogates and prevents false positives`() {
+  fun `multi-solution adblocker enables ublock origin ghostery and adblock on startup supports per-solution toggles and prevents false positives`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     UBlockEngine.initialize(context)
-    UBlockEngine.updateCustomRules("")
+    UBlockEngine.updateConfiguration(
+      ublockOriginEnabled = true,
+      ghosteryEnabled = true,
+      adblockEnabled = true,
+      rawCustomRules = "",
+    )
 
     val settings = com.example.data.BrowserSettings()
     assertTrue(settings.ublockEnabled)
+    assertTrue(settings.ublockOriginSolutionEnabled)
+    assertTrue(settings.ghosterySolutionEnabled)
+    assertTrue(settings.adblockSolutionEnabled)
+    assertEquals(3, settings.activeAdBlockSolutionsCount)
+
     val stats = UBlockEngine.getStats()
-    assertTrue(stats.totalRules > 150)
-    assertTrue(stats.networkRules > 100)
-    assertTrue(stats.cosmeticRules > 30)
+    assertEquals(AdBlockSolution.entries.toSet(), stats.activeSolutions)
+    assertTrue(stats.ublockOriginRules > 40)
+    assertTrue(stats.ghosteryRules > 60)
+    assertTrue(stats.adblockRules > 80)
+    assertTrue(stats.totalRules > 200)
+    assertTrue(stats.networkRules > 140)
+    assertTrue(stats.cosmeticRules > 35)
     assertTrue(stats.scriptletRules > 5)
 
-    // Core ad networks, trackers, and consent annoyances blocked
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), "https://news.example.com"))
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.google-analytics.com/analytics.js"), "https://news.example.com"))
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://analytics.tiktok.com/i18n/pixel/events.js"), "https://news.example.com"))
+    // 1. uBlock Origin filters: ads, video ad breaks, surrogates, $important, and ##+js scriptlets
+    val uboDecision =
+      UBlockEngine.shouldBlockRequest(
+        Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1"),
+        pageUrl = "https://www.youtube.com",
+      )
+    assertTrue(uboDecision.blocked)
+    assertEquals(AdBlockSolution.UBLOCK_ORIGIN, uboDecision.solution)
+    assertTrue(
+      UBlockEngine.shouldBlock(
+        Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&adformat=15_2_1"),
+        "https://www.youtube.com",
+      )
+    )
+
+    // 2. Ghostery TrackerDB & Never-Consent CMP filters
+    val ghosteryTracker =
+      UBlockEngine.shouldBlockRequest(
+        Uri.parse("https://fpjs.io/v3/script.js"),
+        pageUrl = "https://news.example.com",
+      )
+    assertTrue(ghosteryTracker.blocked)
+    assertEquals(AdBlockSolution.GHOSTERY, ghosteryTracker.solution)
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://static.hotjar.com/c/hotjar-123.js"), "https://news.example.com"))
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://consent.cookiebot.com/uc.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://analytics.tiktok.com/i18n/pixel/events.js"), "https://news.example.com"))
+
+    // 3. Adblock EasyList display & native recommendation networks
+    val adblockNative =
+      UBlockEngine.shouldBlockRequest(
+        Uri.parse("https://cdn.taboola.com/libtrc/loader.js"),
+        pageUrl = "https://news.example.com",
+      )
+    assertTrue(adblockNative.blocked)
+    assertEquals(AdBlockSolution.ADBLOCK, adblockNative.solution)
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://widgets.outbrain.com/outbrain.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://scripts.mediavine.com/tags/wrapper.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://go.ezoic.net/ezoic/ezoic.js"), "https://news.example.com"))
+
+    // Individual solution toggling works cleanly without breaking the other active solutions
+    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = false, adblockEnabled = true, rawCustomRules = "")
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://fpjs.io/v3/script.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://cdn.taboola.com/libtrc/loader.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1"), "https://www.youtube.com"))
+    val withoutGhosteryDocScript = UBlockEngine.documentStartScript(enabled = true, pageUrl = "https://news.example.com")
+    assertNotNull(withoutGhosteryDocScript)
+    assertFalse(withoutGhosteryDocScript!!.contains("globalPrivacyControl"))
+
+    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = false, rawCustomRules = "")
+    assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://cdn.taboola.com/libtrc/loader.js"), "https://news.example.com"))
+    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://fpjs.io/v3/script.js"), "https://news.example.com"))
+
+    // Restore all 3 solutions
+    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = true, rawCustomRules = "")
 
     // Disabled state turns off blocking & scripts
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), enabled = false))
@@ -71,10 +135,6 @@ class ExampleRobolectricTest {
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://github.com/example/download/header_badge"), "https://github.com"))
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "https://www.youtube.com"))
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&itag=22"), "https://www.youtube.com"))
-
-    // Targeted video ad endpoints ARE blocked without breaking playback
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1"), "https://www.youtube.com"))
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=123&adformat=15_2_1"), "https://www.youtube.com"))
 
     // Popunder & redirect navigation blocking
     assertTrue(UBlockEngine.isNavigationAdBlocked(Uri.parse("https://serve.popads.net/c?id=1"), isMainFrame = true))
@@ -94,10 +154,10 @@ class ExampleRobolectricTest {
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://forced-block.example.org/ad.js"), "https://news.example.com"))
     UBlockEngine.updateCustomRules("")
 
-    // $removeparam tracking query stripping
+    // $removeparam tracking query stripping (uBO + Ghostery params)
     assertEquals(
       "https://article.example.com/post?id=42",
-      UBlockEngine.stripTrackingParams("https://article.example.com/post?id=42&fbclid=xyz&utm_source=social"),
+      UBlockEngine.stripTrackingParams("https://article.example.com/post?id=42&fbclid=xyz&utm_source=social&gbraid=abc&ttclid=99"),
     )
 
     // MIME-aware CORS surrogates
@@ -121,10 +181,12 @@ class ExampleRobolectricTest {
     assertTrue(docScript!!.contains("trusted.example.com"))
     assertTrue(docScript.contains("globalPrivacyControl"))
     assertTrue(docScript.contains("__uboInstallJsonPrune"))
-    assertNotNull(UBlockEngine.cosmeticFilterScript(enabled = true, pageUrl = "https://news.example.com"))
+    val cosmeticScript = UBlockEngine.cosmeticFilterScript(enabled = true, pageUrl = "https://news.example.com")
+    assertNotNull(cosmeticScript)
+    assertTrue(cosmeticScript!!.contains(".ad-leaderboard"))
     assertNull(UBlockEngine.cosmeticFilterScript(enabled = true, pageUrl = "https://trusted.example.com/page", pausedHosts = setOf("trusted.example.com")))
 
-    // Per-host uBlock Origin pause registry
+    // Per-host AdBlocker pause registry
     WebViewTabPool.clearAdBlockPausedHosts()
     assertFalse(WebViewTabPool.isHostAdBlockPaused("https://news.example.com/article"))
     WebViewTabPool.setHostAdBlockPaused("https://www.news.example.com/article", true)
@@ -486,10 +548,14 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `expanded doh resolvers custom proxy parser and startup defaults work accurately`() {
+  fun `expanded doh resolvers custom proxy parser and startup defaults stay strictly separate from adblocking`() {
     assertEquals(9, com.example.vpn.DohProvider.entries.size)
     com.example.vpn.DohProvider.entries.forEach { provider ->
       assertTrue(provider.endpointUrl.startsWith("https://"))
+      assertFalse(provider.name.contains("ADBLOCK", ignoreCase = true))
+      assertFalse(provider.name.contains("ADGUARD", ignoreCase = true))
+      assertFalse(provider.displayName.contains("adblock", ignoreCase = true))
+      assertFalse(provider.subtitle.contains("blocks ads", ignoreCase = true))
     }
 
     assertTrue(PublicRelayManager.isPublicRoutableIp("198.51.100.42"))

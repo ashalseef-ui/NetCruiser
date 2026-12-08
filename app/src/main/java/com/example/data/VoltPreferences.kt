@@ -18,6 +18,9 @@ class VoltPreferences(private val context: Context) {
 
   private object Keys {
     val UBLOCK_ENABLED = booleanPreferencesKey("ublock_enabled")
+    val UBLOCK_SOLUTION_ENABLED = booleanPreferencesKey("adblock_ublock_origin_enabled")
+    val GHOSTERY_SOLUTION_ENABLED = booleanPreferencesKey("adblock_ghostery_enabled")
+    val ADBLOCK_SOLUTION_ENABLED = booleanPreferencesKey("adblock_easylist_enabled")
     val UBLOCK_CUSTOM_FILTERS = stringPreferencesKey("ublock_custom_filters")
     val UBLOCK_STARTUP_MIGRATED = booleanPreferencesKey("ublock_startup_default_v1")
     val LEGACY_TURBO_SHIELD = booleanPreferencesKey("turbo_shield_enabled")
@@ -68,6 +71,9 @@ class VoltPreferences(private val context: Context) {
 
       BrowserSettings(
         ublockEnabled = prefs[Keys.UBLOCK_ENABLED] ?: true,
+        ublockOriginSolutionEnabled = prefs[Keys.UBLOCK_SOLUTION_ENABLED] ?: true,
+        ghosterySolutionEnabled = prefs[Keys.GHOSTERY_SOLUTION_ENABLED] ?: true,
+        adblockSolutionEnabled = prefs[Keys.ADBLOCK_SOLUTION_ENABLED] ?: true,
         ublockCustomFilters = prefs[Keys.UBLOCK_CUSTOM_FILTERS].orEmpty(),
         liteModeEnabled = prefs[Keys.LITE_MODE] ?: false,
         httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: false,
@@ -98,6 +104,24 @@ class VoltPreferences(private val context: Context) {
   suspend fun setUBlockEnabled(enabled: Boolean) {
     context.voltDataStore.edit {
       it[Keys.UBLOCK_ENABLED] = enabled
+    }
+  }
+
+  suspend fun setUBlockOriginSolutionEnabled(enabled: Boolean) {
+    context.voltDataStore.edit {
+      it[Keys.UBLOCK_SOLUTION_ENABLED] = enabled
+    }
+  }
+
+  suspend fun setGhosterySolutionEnabled(enabled: Boolean) {
+    context.voltDataStore.edit {
+      it[Keys.GHOSTERY_SOLUTION_ENABLED] = enabled
+    }
+  }
+
+  suspend fun setAdblockSolutionEnabled(enabled: Boolean) {
+    context.voltDataStore.edit {
+      it[Keys.ADBLOCK_SOLUTION_ENABLED] = enabled
     }
   }
 
@@ -211,6 +235,9 @@ class VoltPreferences(private val context: Context) {
         prefs.remove(Keys.LEGACY_TURBO_SHIELD)
         prefs.remove(Keys.LEGACY_AD_BLOCKER_TYPE)
         prefs[Keys.UBLOCK_ENABLED] = true
+        prefs[Keys.UBLOCK_SOLUTION_ENABLED] = true
+        prefs[Keys.GHOSTERY_SOLUTION_ENABLED] = true
+        prefs[Keys.ADBLOCK_SOLUTION_ENABLED] = true
         prefs[Keys.UBLOCK_STARTUP_MIGRATED] = true
       }
     }

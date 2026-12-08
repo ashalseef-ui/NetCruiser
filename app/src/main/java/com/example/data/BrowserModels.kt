@@ -196,6 +196,9 @@ enum class AppThemeMode(val displayName: String) {
 
 data class BrowserSettings(
   val ublockEnabled: Boolean = true,
+  val ublockOriginSolutionEnabled: Boolean = true,
+  val ghosterySolutionEnabled: Boolean = true,
+  val adblockSolutionEnabled: Boolean = true,
   val ublockCustomFilters: String = "",
   val liteModeEnabled: Boolean = false,
   val httpsOnlyEnabled: Boolean = false,
@@ -220,7 +223,12 @@ data class BrowserSettings(
   val cumulativeBytesSaved: Long = 0L,
   val avgLoadTimeMs: Long = 0L,
   val measuredPageCount: Int = 0,
-)
+) {
+  val activeAdBlockSolutionsCount: Int
+    get() =
+      if (!ublockEnabled) 0
+      else listOf(ublockOriginSolutionEnabled, ghosterySolutionEnabled, adblockSolutionEnabled).count { it }
+}
 
 data class SocialAppShortcut(
   val id: String,

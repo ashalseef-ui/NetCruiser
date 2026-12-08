@@ -329,7 +329,9 @@ class WebViewTabPool(
     val ublockActive = jsAllowed && currentSettings.ublockEnabled
     val pausedSnapshot = adBlockPausedHosts.toSet()
     val customRuleCount = UBlockEngine.getStats().customRules
-    val signature = "$ublockActive|$customRuleCount|${pausedSnapshot.sorted().joinToString(",")}"
+    val activeSolSignature =
+      UBlockEngine.activeSolutionsSnapshot().map { it.id }.sorted().joinToString(",")
+    val signature = "$ublockActive|$activeSolSignature|$customRuleCount|${pausedSnapshot.sorted().joinToString(",")}"
     if (appliedDocScriptSignatures[tabId] == signature) return
 
     runCatching { documentStartScriptHandlers.remove(tabId)?.remove() }

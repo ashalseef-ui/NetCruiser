@@ -70,7 +70,7 @@ internal object UBlockScriptlets {
 
   val EMPTY_JSON_BYTES = "{}".toByteArray(StandardCharsets.UTF_8)
   val EMPTY_VAST_BYTES = "<VAST version=\"3.0\"></VAST>".toByteArray(StandardCharsets.UTF_8)
-  val EMPTY_CSS_BYTES = "/* blocked by NetCruiser uBlock Origin */".toByteArray(StandardCharsets.UTF_8)
+  val EMPTY_CSS_BYTES = "/* blocked by NetCruiser AdBlocker */".toByteArray(StandardCharsets.UTF_8)
   val EMPTY_HTML_BYTES = "<!doctype html><html><head></head><body></body></html>".toByteArray(StandardCharsets.UTF_8)
 
   fun jsResponse() =
@@ -103,7 +103,25 @@ internal object UBlockScriptlets {
     documentExceptionHosts: List<String>,
     trackingParamKeys: List<String>,
     pausedHosts: Set<String>,
+    activeSolutions: Set<AdBlockSolution> = AdBlockSolution.entries.toSet(),
   ): String {
+    val uboActive = AdBlockSolution.UBLOCK_ORIGIN in activeSolutions
+    val ghosteryActive = AdBlockSolution.GHOSTERY in activeSolutions
+    val adblockActive = AdBlockSolution.ADBLOCK in activeSolutions
+    val urlPatterns = buildList {
+      if (uboActive) {
+        add("doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|adservice\\.google|popads\\.net|popcash\\.net|propellerads\\.com|propellerclick\\.com|onclkds\\.com|monetag\\.com|exoclick\\.com|adsterra\\.com|clickadu\\.com|hilltopads\\.net|juicyads\\.com|trafficjunky|tsyndicate\\.com|magsrv\\.com|pemsrv\\.com|realsrv\\.com|admaven\\.com|/pagead/|/gampad/|/ptracking|/api/stats/ads|/get_midroll_info|/ad_break|/vast|/vpaid|ima3\\.js")
+      }
+      if (ghosteryActive) {
+        add("google-analytics\\.com|googletagmanager\\.com|analytics\\.tiktok\\.com|hotjar\\.com|fullstory\\.com|clarity\\.ms|mixpanel\\.com|amplitude\\.com|segment\\.io|heapanalytics\\.com|logrocket\\.com|fpjs\\.io|fingerprintjs\\.com|cookiebot\\.com|didomi\\.io|cookielaw\\.org|fbevents\\.js|/beacon|/telemetry/")
+      }
+      if (adblockActive) {
+        add("doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|taboola\\.com|outbrain\\.com|mgid\\.com|revcontent\\.com|criteo\\.|pubmatic\\.com|rubiconproject\\.com|openx\\.net|adnxs\\.com|prebid|openrtb|/banner_ads/|/interstitial-ad")
+      }
+    }
+    val adUrlRegexJs =
+      if (urlPatterns.isEmpty()) "null"
+      else "new RegExp(${JSONObject.quote(urlPatterns.joinToString("|"))}, 'i')"
     val pausedJson =
       JSONArray(
         (pausedHosts + documentExceptionHosts)
@@ -116,6 +134,18 @@ internal object UBlockScriptlets {
     val cosmeticExcJson = buildCosmeticRulesJson(cosmeticExceptions)
     val scriptletCalls = buildScriptletInvocations(scriptlets, scriptletExceptions)
     val trackingKeysJson = JSONArray(trackingParamKeys).toString()
+    val ghosteryPrivacySignalsJs =
+      if (ghosteryActive) {
+        """
+          try {
+            Object.defineProperty(navigator, 'doNotTrack', { get: function(){ return '1'; }, configurable: true });
+            Object.defineProperty(navigator, 'globalPrivacyControl', { get: function(){ return true; }, configurable: true });
+            Object.defineProperty(navigator, 'webdriver', { get: function(){ return false; }, configurable: true });
+          } catch(_) {}
+        """.trimIndent()
+      } else {
+        ""
+      }
 
     return """
       (function() {
@@ -272,9 +302,9 @@ internal object UBlockScriptlets {
             }
           }
 
-          // 2. Network Fetch / XHR / Beacon Filter
-          var adUrlRe = /(?:doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google|popads\.net|popcash\.net|propellerads\.com|propellerclick\.com|onclkds\.com|monetag\.com|exoclick\.com|adsterra\.com|clickadu\.com|hilltopads\.net|juicyads\.com|trafficjunky|tsyndicate\.com|magsrv\.com|pemsrv\.com|realsrv\.com|admaven\.com|taboola\.com|outbrain\.com|mgid\.com|criteo\.|prebid|openrtb|\/pagead\/|\/gampad\/|\/ptracking|\/api\/stats\/ads|\/get_midroll_info|\/ad_break|\/vast|\/vpaid|ima3\.js|fbevents\.js)/i;
-          if (typeof window.fetch === 'function') {
+          // 2. Network Fetch / XHR / Beacon Filter (scoped to enabled AdBlockSolutions)
+          var adUrlRe = $adUrlRegexJs;
+          if (adUrlRe && typeof window.fetch === 'function') {
             var origFetch = window.fetch;
             window.fetch = function(input) {
               try {
@@ -286,7 +316,7 @@ internal object UBlockScriptlets {
               return origFetch.apply(this, arguments);
             };
           }
-          if (window.XMLHttpRequest && XMLHttpRequest.prototype) {
+          if (adUrlRe && window.XMLHttpRequest && XMLHttpRequest.prototype) {
             var origXhrOpen = XMLHttpRequest.prototype.open;
             var origXhrSend = XMLHttpRequest.prototype.send;
             XMLHttpRequest.prototype.open = function(method, url) {
@@ -313,7 +343,7 @@ internal object UBlockScriptlets {
               return origXhrSend.apply(this, arguments);
             };
           }
-          if (navigator && typeof navigator.sendBeacon === 'function') {
+          if (adUrlRe && navigator && typeof navigator.sendBeacon === 'function') {
             var origBeacon = navigator.sendBeacon.bind(navigator);
             navigator.sendBeacon = function(url, data) {
               try {
@@ -323,12 +353,8 @@ internal object UBlockScriptlets {
             };
           }
 
-          // 3. Privacy Signals & Tracking Query Parameter Scrubbing
-          try {
-            Object.defineProperty(navigator, 'doNotTrack', { get: function(){ return '1'; }, configurable: true });
-            Object.defineProperty(navigator, 'globalPrivacyControl', { get: function(){ return true; }, configurable: true });
-            Object.defineProperty(navigator, 'webdriver', { get: function(){ return false; }, configurable: true });
-          } catch(_) {}
+          // 3. Ghostery Anti-Tracking Privacy Signals & URL Parameter Scrubbing
+          $ghosteryPrivacySignalsJs
           try {
             var stripKeys = $trackingKeysJson;
             if (stripKeys.length > 0 && window.location && window.location.search && window.history && typeof window.history.replaceState === 'function') {
@@ -425,8 +451,8 @@ internal object UBlockScriptlets {
 
           var runDomSweep = function() {
             injectCosmeticStyle();
-            skipVideoAds();
-            cleanClickjackOverlays();
+            if ($uboActive) skipVideoAds();
+            if ($uboActive || $adblockActive) cleanClickjackOverlays();
           };
 
           if (document.readyState === 'loading') {

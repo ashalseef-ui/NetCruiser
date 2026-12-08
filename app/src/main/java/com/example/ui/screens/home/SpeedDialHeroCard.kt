@@ -139,7 +139,10 @@ internal fun SpeedDialHeroCard(
                 if (isVpnActive) voltColors.emeraldShield.copy(alpha = 0.55f)
                 else voltColors.pillBorder,
               ),
-            modifier = Modifier.clip(RoundedCornerShape(100.dp)).clickable(onClick = onOpenVpnSheet),
+            modifier =
+              Modifier.clip(RoundedCornerShape(100.dp))
+                .clickable(onClick = onOpenVpnSheet)
+                .testTag("home_vpn_tunnel_pill"),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -156,7 +159,7 @@ internal fun SpeedDialHeroCard(
                 modifier = Modifier.size(13.dp),
               )
               Text(
-                text = if (isVpnActive) "Tunnel On" else "Direct",
+                text = if (isVpnActive) "Tunnel On" else "Proxy / VPN",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color =
                   if (isVpnActive) voltColors.emeraldShield
@@ -273,22 +276,23 @@ internal fun SpeedDialMetricsRow(
       tint = voltColors.amberAccent,
       modifier = Modifier.weight(1f),
     )
-    val shieldEnabled = settings.ublockEnabled
+    val activeSolutions = settings.activeAdBlockSolutionsCount
+    val shieldEnabled = settings.ublockEnabled && activeSolutions > 0
     MetricTile(
       icon = Icons.Default.Shield,
-      label = "UBLOCK ORIGIN",
+      label = "ADBLOCKER",
       value =
         if (shieldEnabled) {
           if (settings.cumulativeTrackersBlocked > 0) {
-            "On • ${settings.cumulativeTrackersBlocked}"
+            "$activeSolutions/3 • ${settings.cumulativeTrackersBlocked}"
           } else {
-            "Active"
+            "$activeSolutions/3 Active"
           }
         } else {
           "Off"
         },
       tint = if (shieldEnabled) voltColors.emeraldShield else voltColors.amberAccent,
-      modifier = Modifier.weight(1f).clickable(onClick = onOpenSecuritySheet),
+      modifier = Modifier.weight(1f).clickable(onClick = onOpenSecuritySheet).testTag("home_adblocker_tile"),
     )
   }
 }

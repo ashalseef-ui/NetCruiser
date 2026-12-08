@@ -135,6 +135,7 @@ internal fun BrowserSheetHost(
         settings = settings,
         sessionDataUsedBytes = sessionDataUsedBytes,
         onToggleUBlock = viewModel::toggleUBlockEnabled,
+        onToggleAdBlockSolution = viewModel::toggleAdBlockSolution,
         onSaveCustomFilters = viewModel::saveUBlockCustomFilters,
         onToggleLiteMode = viewModel::toggleLiteMode,
         onToggleHttpsOnly = viewModel::toggleHttpsOnly,

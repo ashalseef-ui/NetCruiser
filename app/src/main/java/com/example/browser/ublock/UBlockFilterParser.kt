@@ -38,6 +38,7 @@ internal data class UBlockNetworkRule(
   val excludeDomains: Set<String>,
   val redirectHint: String?,
   val removeParam: String?,
+  val source: AdBlockSolution? = null,
 )
 
 internal data class UBlockCosmeticRule(
@@ -64,7 +65,7 @@ internal sealed interface ParsedUBlockLine {
 }
 
 /**
- * Parses standard Adblock Plus / uBlock Origin filter syntax:
+ * Parses standard Adblock Plus / uBlock Origin / Ghostery filter syntax:
  * - Network rules: `||domain^`, `|https://...`, `*`, `^`, `/regex/`, `@@` exceptions
  * - Options: `$script`, `$image`, `$stylesheet`, `$xhr`, `$subdocument`, `$document`, `$popup`,
  *   `$third-party`/`$3p`, `$first-party`/`$1p`, `$domain=a.com|~b.com`, `$important`, `$redirect=`, `$removeparam=`
@@ -75,7 +76,7 @@ internal object UBlockFilterParser {
 
   private val TOKEN_REGEX = Regex("[a-z0-9]{3,}")
 
-  fun parseLine(rawLine: String): ParsedUBlockLine? {
+  fun parseLine(rawLine: String, source: AdBlockSolution? = null): ParsedUBlockLine? {
     val line = rawLine.trim()
     if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return null
 
@@ -202,6 +203,7 @@ internal object UBlockFilterParser {
         excludeDomains = excludeDomains,
         redirectHint = redirectHint,
         removeParam = removeParam,
+        source = source,
       )
     )
   }

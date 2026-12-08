@@ -14,6 +14,7 @@ import com.example.browser.MediaSnifferCoordinator
 import com.example.browser.TabWebCallbacks
 import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
+import com.example.browser.ublock.AdBlockSolution
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
@@ -298,11 +299,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       }
     }
     viewModelScope.launch {
-      var lastCustomFilters: String? = null
+      var lastAdBlockConfig: Triple<Triple<Boolean, Boolean, Boolean>, Boolean, String>? = null
       settings.collect { currentSettings ->
-        if (lastCustomFilters != currentSettings.ublockCustomFilters) {
-          lastCustomFilters = currentSettings.ublockCustomFilters
-          UBlockEngine.updateCustomRules(currentSettings.ublockCustomFilters)
+        val configKey =
+          Triple(
+            Triple(
+              currentSettings.ublockOriginSolutionEnabled,
+              currentSettings.ghosterySolutionEnabled,
+              currentSettings.adblockSolutionEnabled,
+            ),
+            currentSettings.ublockEnabled,
+            currentSettings.ublockCustomFilters,
+          )
+        if (lastAdBlockConfig != configKey) {
+          lastAdBlockConfig = configKey
+          UBlockEngine.updateConfiguration(
+            ublockOriginEnabled = currentSettings.ublockOriginSolutionEnabled,
+            ghosteryEnabled = currentSettings.ghosterySolutionEnabled,
+            adblockEnabled = currentSettings.adblockSolutionEnabled,
+            rawCustomRules = currentSettings.ublockCustomFilters,
+          )
+          webViewPool.syncAdBlockerScripts()
         }
         webViewPool.refreshSettings(currentSettings)
         vpnCoordinator.syncSavedConfigs(currentSettings)
@@ -420,21 +437,51 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       repository.preferences.setUBlockEnabled(enabled)
       val current = activeTab.value
       if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
-      showMessage(if (enabled) "uBlock Origin enabled" else "uBlock Origin turned off")
+      showMessage(
+        if (enabled) "AdBlocker enabled (${settings.value.activeAdBlockSolutionsCount}/3 solutions)"
+        else "AdBlocker turned off"
+      )
+    }
+  }
+
+  fun toggleAdBlockSolution(solution: AdBlockSolution, enabled: Boolean) {
+    viewModelScope.launch {
+      when (solution) {
+        AdBlockSolution.UBLOCK_ORIGIN -> repository.preferences.setUBlockOriginSolutionEnabled(enabled)
+        AdBlockSolution.GHOSTERY -> repository.preferences.setGhosterySolutionEnabled(enabled)
+        AdBlockSolution.ADBLOCK -> repository.preferences.setAdblockSolutionEnabled(enabled)
+      }
+      val s = settings.value
+      UBlockEngine.updateConfiguration(
+        ublockOriginEnabled = if (solution == AdBlockSolution.UBLOCK_ORIGIN) enabled else s.ublockOriginSolutionEnabled,
+        ghosteryEnabled = if (solution == AdBlockSolution.GHOSTERY) enabled else s.ghosterySolutionEnabled,
+        adblockEnabled = if (solution == AdBlockSolution.ADBLOCK) enabled else s.adblockSolutionEnabled,
+        rawCustomRules = s.ublockCustomFilters,
+      )
+      webViewPool.syncAdBlockerScripts()
+      val current = activeTab.value
+      if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
+      showMessage("${solution.displayName} ${if (enabled) "enabled" else "paused"}")
     }
   }
 
   fun saveUBlockCustomFilters(rulesText: String) {
     viewModelScope.launch {
       repository.preferences.setUBlockCustomFilters(rulesText)
-      UBlockEngine.updateCustomRules(rulesText)
+      val s = settings.value
+      UBlockEngine.updateConfiguration(
+        ublockOriginEnabled = s.ublockOriginSolutionEnabled,
+        ghosteryEnabled = s.ghosterySolutionEnabled,
+        adblockEnabled = s.adblockSolutionEnabled,
+        rawCustomRules = rulesText,
+      )
       webViewPool.syncAdBlockerScripts()
       val current = activeTab.value
       if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
       val customCount = UBlockEngine.getStats().customRules
       showMessage(
-        if (customCount > 0) "uBlock Origin: $customCount custom rule(s) applied"
-        else "Custom uBlock filters cleared"
+        if (customCount > 0) "AdBlocker: $customCount custom rule(s) applied"
+        else "Custom AdBlocker filters cleared"
       )
     }
   }

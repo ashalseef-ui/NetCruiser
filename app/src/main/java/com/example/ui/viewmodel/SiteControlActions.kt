@@ -99,7 +99,7 @@ internal class SiteControlActions(
   fun toggleCurrentSiteAdBlockPause() {
     val current = activeTabProvider()
     if (current.isSpeedDial || current.url.isBlank()) {
-      onShowMessage("Open a website first to pause uBlock Origin for a site")
+      onShowMessage("Open a website first to pause AdBlocker for a site")
       return
     }
     val host = WebViewTabPool.normalizeHostKey(current.url)
@@ -112,7 +112,7 @@ internal class SiteControlActions(
       wv.clearCache(true)
       wv.reload()
     }
-    onShowMessage(if (nextPaused) "uBlock Origin paused on $host" else "uBlock Origin active on $host")
+    onShowMessage(if (nextPaused) "AdBlocker paused on $host" else "AdBlocker active on $host")
   }
 
   fun resetCurrentSiteSettings() {

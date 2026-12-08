@@ -12,28 +12,18 @@ enum class DohProvider(
   ),
   CLOUDFLARE_SECURITY(
     displayName = "Cloudflare Malware Shield",
-    subtitle = "Blocks phishing & malware domains",
+    subtitle = "Phishing & malware threat DNS",
     endpointUrl = "https://security.cloudflare-dns.com/dns-query",
-  ),
-  MULLVAD_ADBLOCK(
-    displayName = "Mullvad AdBlock DNS",
-    subtitle = "No-logs DNS blocking ads & trackers",
-    endpointUrl = "https://adblock.dns.mullvad.net/dns-query",
   ),
   MULLVAD(
     displayName = "Mullvad Unfiltered",
     subtitle = "No-logs uncensored privacy DNS",
     endpointUrl = "https://dns.mullvad.net/dns-query",
   ),
-  ADGUARD(
-    displayName = "AdGuard Public DNS",
-    subtitle = "Blocks ads & tracking at DNS level",
-    endpointUrl = "https://dns.adguard-dns.com/dns-query",
-  ),
-  CONTROLD_ADBLOCK(
-    displayName = "Control D Anti-Tracker",
-    subtitle = "Blocks ads, trackers & malware",
-    endpointUrl = "https://freedns.controld.com/p2",
+  CONTROLD_MALWARE(
+    displayName = "Control D Malware DNS",
+    subtitle = "Anycast DNS malware protection",
+    endpointUrl = "https://freedns.controld.com/p1",
   ),
   CONTROLD_UNFILTERED(
     displayName = "Control D Unfiltered",
@@ -44,6 +34,16 @@ enum class DohProvider(
     displayName = "Quad9 Security",
     subtitle = "Threat intelligence DNS shield",
     endpointUrl = "https://dns.quad9.net/dns-query",
+  ),
+  GOOGLE(
+    displayName = "Google Public DNS",
+    subtitle = "Global high-speed encrypted DoH",
+    endpointUrl = "https://dns.google/dns-query",
+  ),
+  WIKIMEDIA(
+    displayName = "Wikimedia DNS",
+    subtitle = "Zero-logging privacy DNS resolver",
+    endpointUrl = "https://wikimedia-dns.org/dns-query",
   ),
   DNS_SB(
     displayName = "DNS.SB Privacy",

@@ -11,19 +11,22 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Unified uBlock Origin content-filtering, scriptlet, and surrogate engine for NetCruiser.
- * Enabled on startup by default, parsing standard ABP/uBO filter lists (`assets/ublock/ublock_core_filters.txt`
- * plus optional user custom rules) into an immutable indexed rule set.
+ * Unified NetCruiser AdBlocker engine combining three independent, startup-enabled solutions:
+ * - uBlock Origin (core filters, `$important`, `$redirect` surrogates, surgical video ad rules, `##+js` scriptlets)
+ * - Ghostery (TrackerDB behavioral analytics, fingerprinting & Never-Consent CMP suppression)
+ * - Adblock (EasyList display banners, native widgets, popunders & cosmetic element hiding)
+ *
+ * Strictly separate from Proxy, WireGuard VPN, and Encrypted DNS (DoH) tunneling.
  */
 object UBlockEngine {
 
   const val ESTIMATED_BYTES_PER_BLOCKED_REQUEST = 52_000L
-  private const val ASSET_PATH = "ublock/ublock_core_filters.txt"
 
   data class BlockDecision(
     val blocked: Boolean,
     val rule: String? = null,
     val redirectHint: String? = null,
+    val solution: AdBlockSolution? = null,
   )
 
   data class EngineStats(
@@ -32,12 +35,21 @@ object UBlockEngine {
     val cosmeticRules: Int,
     val scriptletRules: Int,
     val customRules: Int,
+    val ublockOriginRules: Int = 0,
+    val ghosteryRules: Int = 0,
+    val adblockRules: Int = 0,
+    val catalogUblockRules: Int = 0,
+    val catalogGhosteryRules: Int = 0,
+    val catalogAdblockRules: Int = 0,
+    val activeSolutions: Set<AdBlockSolution> = AdBlockSolution.entries.toSet(),
   )
 
   private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Any()
 
-  @Volatile private var builtinFilterLines: List<String> = emptyList()
+  @Volatile private var builtinLinesBySolution: Map<AdBlockSolution, List<String>> = emptyMap()
+  @Volatile private var catalogCountsBySolution: Map<AdBlockSolution, Int> = emptyMap()
+  @Volatile private var activeSolutions: Set<AdBlockSolution> = AdBlockSolution.entries.toSet()
   @Volatile private var customFilterLines: List<String> = emptyList()
   @Volatile private var compiledRuleSet: CompiledUBlockRuleSet? = null
 
@@ -48,35 +60,75 @@ object UBlockEngine {
   }
 
   fun initialize(context: Context) {
-    if (builtinFilterLines.isNotEmpty() && compiledRuleSet != null) return
+    if (builtinLinesBySolution.size == AdBlockSolution.entries.size && compiledRuleSet != null) return
     synchronized(lock) {
-      if (builtinFilterLines.isNotEmpty() && compiledRuleSet != null) return
-      val loaded =
-        runCatching {
-          context.assets.open(ASSET_PATH).bufferedReader().useLines { lines -> lines.toList() }
-        }.getOrElse { loadFallbackLines() }
-      builtinFilterLines = loaded
-      compiledRuleSet = CompiledUBlockRuleSet.compile(loaded.asSequence(), customFilterLines.asSequence())
+      if (builtinLinesBySolution.size == AdBlockSolution.entries.size && compiledRuleSet != null) return
+      val loaded = HashMap<AdBlockSolution, List<String>>()
+      val catalogCounts = HashMap<AdBlockSolution, Int>()
+      AdBlockSolution.entries.forEach { solution ->
+        val lines =
+          runCatching {
+            context.assets.open(solution.assetPath).bufferedReader().useLines { it.toList() }
+          }.getOrElse { loadFallbackLines(solution) }
+        loaded[solution] = lines
+        catalogCounts[solution] = CompiledUBlockRuleSet.countParsableRules(lines.asSequence())
+      }
+      builtinLinesBySolution = loaded
+      catalogCountsBySolution = catalogCounts
+      compiledRuleSet = compileFromLocked(loaded, activeSolutions, customFilterLines)
+    }
+  }
+
+  fun updateConfiguration(
+    ublockOriginEnabled: Boolean = true,
+    ghosteryEnabled: Boolean = true,
+    adblockEnabled: Boolean = true,
+    rawCustomRules: String = customFilterLines.joinToString("\n"),
+  ) {
+    val nextSolutions =
+      buildSet {
+        if (ublockOriginEnabled) add(AdBlockSolution.UBLOCK_ORIGIN)
+        if (ghosteryEnabled) add(AdBlockSolution.GHOSTERY)
+        if (adblockEnabled) add(AdBlockSolution.ADBLOCK)
+      }
+    val parsedLines = rawCustomRules.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    synchronized(lock) {
+      activeSolutions = nextSolutions
+      customFilterLines = parsedLines
+      val base = ensureBuiltinLinesLoadedLocked()
+      compiledRuleSet = compileFromLocked(base, nextSolutions, parsedLines)
     }
   }
 
   fun updateCustomRules(rawCustomRules: String) {
-    val parsedLines = rawCustomRules.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-    synchronized(lock) {
-      customFilterLines = parsedLines
-      val base = ensureBuiltinLinesLoadedLocked()
-      compiledRuleSet = CompiledUBlockRuleSet.compile(base.asSequence(), parsedLines.asSequence())
-    }
+    val current = activeSolutions
+    updateConfiguration(
+      ublockOriginEnabled = AdBlockSolution.UBLOCK_ORIGIN in current,
+      ghosteryEnabled = AdBlockSolution.GHOSTERY in current,
+      adblockEnabled = AdBlockSolution.ADBLOCK in current,
+      rawCustomRules = rawCustomRules,
+    )
   }
+
+  fun activeSolutionsSnapshot(): Set<AdBlockSolution> = activeSolutions
 
   fun getStats(): EngineStats {
     val rules = getOrCompileRuleSet()
+    val solutionsSnapshot = activeSolutions
+    val catalogSnapshot = catalogCountsBySolution
     return EngineStats(
       totalRules = rules.totalRuleCount,
       networkRules = rules.networkRuleCount,
       cosmeticRules = rules.cosmeticRuleCount,
       scriptletRules = rules.scriptletRuleCount,
       customRules = rules.customRuleCount,
+      ublockOriginRules = rules.solutionRuleCounts[AdBlockSolution.UBLOCK_ORIGIN] ?: 0,
+      ghosteryRules = rules.solutionRuleCounts[AdBlockSolution.GHOSTERY] ?: 0,
+      adblockRules = rules.solutionRuleCounts[AdBlockSolution.ADBLOCK] ?: 0,
+      catalogUblockRules = catalogSnapshot[AdBlockSolution.UBLOCK_ORIGIN] ?: 0,
+      catalogGhosteryRules = catalogSnapshot[AdBlockSolution.GHOSTERY] ?: 0,
+      catalogAdblockRules = catalogSnapshot[AdBlockSolution.ADBLOCK] ?: 0,
+      activeSolutions = solutionsSnapshot,
     )
   }
 
@@ -117,6 +169,7 @@ object UBlockEngine {
       blocked = result.blocked,
       rule = result.matchedRule,
       redirectHint = result.redirectHint,
+      solution = result.matchedSolution,
     )
   }
 
@@ -232,6 +285,7 @@ object UBlockEngine {
       documentExceptionHosts = rules.documentExceptionHostsSnapshot(),
       trackingParamKeys = rules.trackingParamKeys(),
       pausedHosts = pausedHosts,
+      activeSolutions = activeSolutions,
     )
   }
 
@@ -259,31 +313,80 @@ object UBlockEngine {
     synchronized(lock) {
       compiledRuleSet?.let { return it }
       val base = ensureBuiltinLinesLoadedLocked()
-      val compiled = CompiledUBlockRuleSet.compile(base.asSequence(), customFilterLines.asSequence())
+      val compiled = compileFromLocked(base, activeSolutions, customFilterLines)
       compiledRuleSet = compiled
       return compiled
     }
   }
 
-  private fun ensureBuiltinLinesLoadedLocked(): List<String> {
-    if (builtinFilterLines.isNotEmpty()) return builtinFilterLines
-    val loaded = loadFallbackLines()
-    builtinFilterLines = loaded
+  private fun compileFromLocked(
+    baseBySolution: Map<AdBlockSolution, List<String>>,
+    enabledSolutions: Set<AdBlockSolution>,
+    customLines: List<String>,
+  ): CompiledUBlockRuleSet {
+    val streams =
+      AdBlockSolution.entries
+        .filter { it in enabledSolutions }
+        .map { solution -> solution to (baseBySolution[solution].orEmpty().asSequence()) }
+    return CompiledUBlockRuleSet.compile(streams, customLines.asSequence())
+  }
+
+  private fun ensureBuiltinLinesLoadedLocked(): Map<AdBlockSolution, List<String>> {
+    if (builtinLinesBySolution.size == AdBlockSolution.entries.size) return builtinLinesBySolution
+    val loaded = HashMap<AdBlockSolution, List<String>>()
+    val catalogCounts = HashMap<AdBlockSolution, Int>()
+    AdBlockSolution.entries.forEach { solution ->
+      val lines = loadFallbackLines(solution)
+      loaded[solution] = lines
+      catalogCounts[solution] = CompiledUBlockRuleSet.countParsableRules(lines.asSequence())
+    }
+    builtinLinesBySolution = loaded
+    catalogCountsBySolution = catalogCounts
     return loaded
   }
 
-  private fun loadFallbackLines(): List<String> {
+  private fun loadFallbackLines(solution: AdBlockSolution): List<String> {
     val candidates = listOf(
-      File("app/src/main/assets/$ASSET_PATH"),
-      File("src/main/assets/$ASSET_PATH"),
+      File("app/src/main/assets/${solution.assetPath}"),
+      File("src/main/assets/${solution.assetPath}"),
     )
     for (file in candidates) {
       if (file.isFile) {
         return runCatching { file.readLines() }.getOrDefault(emptyList())
       }
     }
-    return EMBEDDED_BOOTSTRAP_RULES
+    return fallbackRulesForSolution(solution)
   }
+
+  private fun fallbackRulesForSolution(solution: AdBlockSolution): List<String> =
+    when (solution) {
+      AdBlockSolution.UBLOCK_ORIGIN -> listOf(
+        "||doubleclick.net^",
+        "||googlesyndication.com^",
+        "||googleadservices.com^",
+        "||popads.net^",
+        "||youtube.com/youtubei/v1/player/ad_break\$important",
+        "||googlevideo.com/videoplayback*&adformat=\$important",
+        "##+js(set, canRunAds, true)",
+        "##+js(nowoif)",
+      )
+      AdBlockSolution.GHOSTERY -> listOf(
+        "||google-analytics.com^",
+        "||analytics.tiktok.com^",
+        "||hotjar.com^",
+        "||cookiebot.com^",
+        "||fpjs.io^",
+        "##+js(set, __tcfapi, noopFunc)",
+      )
+      AdBlockSolution.ADBLOCK -> listOf(
+        "||taboola.com^",
+        "||outbrain.com^",
+        "||criteo.com^",
+        "||mgid.com^",
+        "##ins.adsbygoogle",
+        "##.ad-banner",
+      )
+    }
 
   private fun extractHost(url: String): String {
     if (url.isBlank()) return ""
@@ -335,21 +438,5 @@ object UBlockEngine {
     Regex(
       """(?:ad_break|get_midroll|player/ad|openrtb|prebid|bidder|hbopenbid|/ads\?|\.json(?:$|[?#]))""",
       RegexOption.IGNORE_CASE,
-    )
-
-  private val EMBEDDED_BOOTSTRAP_RULES =
-    listOf(
-      "||doubleclick.net^",
-      "||googlesyndication.com^",
-      "||googleadservices.com^",
-      "||google-analytics.com^",
-      "||analytics.tiktok.com^",
-      "||popads.net^",
-      "||cookiebot.com^",
-      "||youtube.com/youtubei/v1/player/ad_break\$important",
-      "||googlevideo.com/videoplayback*&adformat=\$important",
-      "##ins.adsbygoogle",
-      "##+js(set, canRunAds, true)",
-      "##+js(nowoif)",
     )
 }

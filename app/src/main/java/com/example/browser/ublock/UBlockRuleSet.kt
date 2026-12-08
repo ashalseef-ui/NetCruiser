@@ -6,11 +6,12 @@ internal data class UBlockMatchResult(
   val blocked: Boolean,
   val matchedRule: String? = null,
   val redirectHint: String? = null,
+  val matchedSolution: AdBlockSolution? = null,
 )
 
 /**
- * Immutable compiled index of uBlock Origin network, exception, `$removeparam`,
- * cosmetic hiding, and `##+js(...)` scriptlet rules for O(depth) domain lookup.
+ * Immutable compiled index of uBlock Origin, Ghostery, and Adblock network, exception,
+ * `$removeparam`, cosmetic hiding, and `##+js(...)` scriptlet rules for O(depth) domain lookup.
  */
 internal class CompiledUBlockRuleSet(
   val totalRuleCount: Int,
@@ -18,6 +19,7 @@ internal class CompiledUBlockRuleSet(
   val cosmeticRuleCount: Int,
   val scriptletRuleCount: Int,
   val customRuleCount: Int,
+  val solutionRuleCounts: Map<AdBlockSolution, Int>,
   private val domainBlocks: Map<String, List<UBlockNetworkRule>>,
   private val domainExceptions: Map<String, List<UBlockNetworkRule>>,
   private val genericBlocks: List<UBlockNetworkRule>,
@@ -59,6 +61,7 @@ internal class CompiledUBlockRuleSet(
         blocked = true,
         matchedRule = importantMatch.rawRule,
         redirectHint = importantMatch.redirectHint,
+        matchedSolution = importantMatch.source,
       )
     }
 
@@ -77,7 +80,11 @@ internal class CompiledUBlockRuleSet(
         requireImportant = false,
       )
     if (exceptionMatch != null) {
-      return UBlockMatchResult(blocked = false, matchedRule = exceptionMatch.rawRule)
+      return UBlockMatchResult(
+        blocked = false,
+        matchedRule = exceptionMatch.rawRule,
+        matchedSolution = exceptionMatch.source,
+      )
     }
 
     // 3. Safe platform allowlist guard: never domain-blanket block critical platforms unless
@@ -104,6 +111,7 @@ internal class CompiledUBlockRuleSet(
         blocked = true,
         matchedRule = blockMatch.rawRule,
         redirectHint = blockMatch.redirectHint,
+        matchedSolution = blockMatch.source,
       )
     } else {
       UBlockMatchResult(blocked = false)
@@ -353,8 +361,11 @@ internal class CompiledUBlockRuleSet(
         "tiktok.com",
       )
 
+    fun countParsableRules(lines: Sequence<String>): Int =
+      lines.count { UBlockFilterParser.parseLine(it) != null }
+
     fun compile(
-      builtinLines: Sequence<String>,
+      solutionStreams: List<Pair<AdBlockSolution, Sequence<String>>>,
       customLines: Sequence<String>,
     ): CompiledUBlockRuleSet {
       val domainBlocks = HashMap<String, MutableList<UBlockNetworkRule>>()
@@ -366,6 +377,11 @@ internal class CompiledUBlockRuleSet(
       val domainCosmetic = ArrayList<UBlockCosmeticRule>()
       val cosmeticExceptions = ArrayList<UBlockCosmeticRule>()
       val scriptlets = ArrayList<UBlockScriptletRule>()
+      val seenScriptletKeys = HashSet<String>()
+      val seenRemoveParams = HashSet<String>()
+      val solutionCounts = HashMap<AdBlockSolution, Int>().apply {
+        AdBlockSolution.entries.forEach { put(it, 0) }
+      }
 
       var total = 0
       var netCount = 0
@@ -373,16 +389,22 @@ internal class CompiledUBlockRuleSet(
       var scrCount = 0
       var customCount = 0
 
-      fun ingest(line: String, isCustom: Boolean) {
-        val parsed = UBlockFilterParser.parseLine(line) ?: return
+      fun ingest(line: String, source: AdBlockSolution?, isCustom: Boolean) {
+        val parsed = UBlockFilterParser.parseLine(line, source = source) ?: return
         total++
         if (isCustom) customCount++
+        if (source != null) {
+          solutionCounts[source] = (solutionCounts[source] ?: 0) + 1
+        }
         when (parsed) {
           is ParsedUBlockLine.Network -> {
             netCount++
             val rule = parsed.rule
             if (rule.removeParam != null && !rule.isException) {
-              removeParams.add(rule)
+              val paramKey = "${rule.anchoredDomain.orEmpty()}|${rule.removeParam.lowercase(Locale.US)}"
+              if (seenRemoveParams.add(paramKey)) {
+                removeParams.add(rule)
+              }
               return
             }
             val domain = rule.anchoredDomain
@@ -403,14 +425,19 @@ internal class CompiledUBlockRuleSet(
             }
           }
           is ParsedUBlockLine.Scriptlet -> {
-            scrCount++
-            scriptlets.add(parsed.rule)
+            val dedupKey = "${parsed.rule.isException}|${parsed.rule.name}|${parsed.rule.args.joinToString("|")}|${parsed.rule.includeDomains.sorted().joinToString(",")}"
+            if (seenScriptletKeys.add(dedupKey)) {
+              scrCount++
+              scriptlets.add(parsed.rule)
+            }
           }
         }
       }
 
-      builtinLines.forEach { ingest(it, isCustom = false) }
-      customLines.forEach { ingest(it, isCustom = true) }
+      solutionStreams.forEach { (solution, lines) ->
+        lines.forEach { ingest(it, source = solution, isCustom = false) }
+      }
+      customLines.forEach { ingest(it, source = null, isCustom = true) }
 
       return CompiledUBlockRuleSet(
         totalRuleCount = total,
@@ -418,6 +445,7 @@ internal class CompiledUBlockRuleSet(
         cosmeticRuleCount = cosCount,
         scriptletRuleCount = scrCount,
         customRuleCount = customCount,
+        solutionRuleCounts = solutionCounts,
         domainBlocks = domainBlocks,
         domainExceptions = domainExceptions,
         genericBlocks = genericBlocks,

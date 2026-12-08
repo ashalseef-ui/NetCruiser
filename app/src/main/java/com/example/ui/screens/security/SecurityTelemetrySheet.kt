@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.browser.ublock.AdBlockSolution
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
 import com.example.ui.components.extractHost
@@ -65,6 +66,7 @@ fun SecurityTelemetrySheet(
   settings: BrowserSettings,
   sessionDataUsedBytes: Long = 0L,
   onToggleUBlock: (Boolean) -> Unit = {},
+  onToggleAdBlockSolution: (AdBlockSolution, Boolean) -> Unit = { _, _ -> },
   onSaveCustomFilters: (String) -> Unit = {},
   onToggleLiteMode: (Boolean) -> Unit,
   onToggleHttpsOnly: (Boolean) -> Unit,
@@ -185,6 +187,7 @@ fun SecurityTelemetrySheet(
         siteHost = siteHost,
         settings = settings,
         onToggleUBlock = onToggleUBlock,
+        onToggleSolution = onToggleAdBlockSolution,
         onSaveCustomFilters = onSaveCustomFilters,
       )
 
@@ -257,13 +260,13 @@ fun SecurityTelemetrySheet(
           }
           SettingToggleRow(
             icon = Icons.Default.Block,
-            title = "uBlock Origin on This Site",
+            title = "AdBlocker on This Site",
             subtitle =
               when {
                 tab.isSpeedDial -> "Open any website to allow ads on a specific host"
                 tab.isAdBlockPausedForSite -> "Paused for $siteHost (site allowlisted)"
-                !settings.ublockEnabled -> "Global uBlock Origin is currently Off"
-                else -> "Active on $siteHost"
+                !settings.ublockEnabled -> "Global AdBlocker is currently Off"
+                else -> "Active on $siteHost (${settings.activeAdBlockSolutionsCount}/3 solutions)"
               },
             checked = !tab.isAdBlockPausedForSite && settings.ublockEnabled,
             enabled = !tab.isSpeedDial && settings.ublockEnabled,
