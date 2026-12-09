@@ -3,14 +3,18 @@ package com.example.ui.screens.media
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.media.MediaPlayerUiState
 import com.example.ui.components.formatDurationMs
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 @Composable
 internal fun PlayerTopHudBar(
@@ -70,7 +74,7 @@ internal fun PlayerTopHudBar(
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Row(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -198,7 +202,7 @@ internal fun PlayerCenterTransport(
   onTogglePlayPause: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Row(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -288,9 +292,10 @@ internal fun PlayerBottomScrubber(
   onCycleResizeMode: () -> Unit,
   onToggleLandscapeLock: () -> Unit,
   onOpenExternal: () -> Unit,
+  onShowGestureHint: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Column(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -430,9 +435,20 @@ internal fun PlayerBottomScrubber(
       }
 
       Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+          Modifier.weight(1f)
+            .padding(horizontal = 4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        HudPillButton(
+          label = "?",
+          highlighted = false,
+          onClick = onShowGestureHint,
+          modifier = Modifier.testTag("player_gesture_help_chip"),
+        )
+
         HudPillButton(
           label = "${state.playbackSpeed}x",
           highlighted = kotlin.math.abs(state.playbackSpeed - 1.0f) > 0.01f,
@@ -487,18 +503,23 @@ private fun HudPillButton(
   modifier: Modifier = Modifier,
   icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
     color = if (highlighted) voltColors.brandAccent else Color.White.copy(alpha = 0.14f),
     modifier =
-      modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+      modifier
+        .widthIn(min = 48.dp)
+        .heightIn(min = 48.dp)
+        .minimumInteractiveComponentSize()
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(onClick = onClick),
   ) {
     val contentColor = if (highlighted) voltColors.onBrandAccent else Color.White
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+      modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
       if (icon != null) {
         Icon(
@@ -527,7 +548,7 @@ fun MiniMediaPlayerBar(
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   Surface(
     modifier =

@@ -20,9 +20,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,18 +41,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.browser.ublock.AdBlockSolution
+import com.example.browser.ublock.AdBlockLevel
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
 import com.example.ui.components.extractHost
 import com.example.ui.components.formatBytes
 import com.example.ui.screens.common.SettingToggleRow
 import com.example.ui.screens.common.TelemetryCard
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
- * Modal bottom sheet presenting active connection security telemetry, uBlock Origin controls,
- * global privacy toggles, per-host overrides (uBlock pause, JavaScript, Desktop Mode, Media Bypass),
+ * Modal bottom sheet presenting active connection security telemetry, unified AdBlocker protection
+ * level, global privacy toggles, per-host security overrides (AdBlocker pause, JavaScript),
  * and instant session wipes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,24 +61,20 @@ fun SecurityTelemetrySheet(
   tab: BrowserTabState,
   settings: BrowserSettings,
   sessionDataUsedBytes: Long = 0L,
-  onToggleUBlock: (Boolean) -> Unit = {},
-  onToggleAdBlockSolution: (AdBlockSolution, Boolean) -> Unit = { _, _ -> },
+  onSelectAdBlockLevel: (AdBlockLevel) -> Unit = {},
   onSaveCustomFilters: (String) -> Unit = {},
   onToggleHttpsOnly: (Boolean) -> Unit,
   onToggleDarkWeb: (Boolean) -> Unit,
   onToggleSiteAdBlockPause: () -> Unit = {},
   onToggleSiteJs: () -> Unit = {},
-  onToggleSiteDesktop: () -> Unit = {},
-  onToggleSiteMediaBypass: () -> Unit = {},
   onResetSiteSettings: () -> Unit = {},
   onClearSitePermissions: () -> Unit = {},
   onWipeSessionNow: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val siteHost = if (tab.isSpeedDial) "" else extractHost(tab.url)
-  val effectiveSiteDesktop = tab.siteDesktopOverride ?: settings.desktopModeEnabled
   val isAdShieldActive = settings.ublockEnabled && !tab.isAdBlockPausedForSite
 
   ModalBottomSheet(
@@ -167,12 +160,6 @@ fun SecurityTelemetrySheet(
           modifier = Modifier.weight(1f),
         )
         TelemetryCard(
-          label = "SAVED TOTAL",
-          value = formatBytes(settings.cumulativeBytesSaved),
-          tint = voltColors.brandAccent,
-          modifier = Modifier.weight(1f),
-        )
-        TelemetryCard(
           label = "SESSION DATA",
           value = formatBytes(sessionDataUsedBytes),
           tint = voltColors.amberAccent,
@@ -184,8 +171,7 @@ fun SecurityTelemetrySheet(
         tab = tab,
         siteHost = siteHost,
         settings = settings,
-        onToggleUBlock = onToggleUBlock,
-        onToggleSolution = onToggleAdBlockSolution,
+        onSelectLevel = onSelectAdBlockLevel,
         onSaveCustomFilters = onSaveCustomFilters,
       )
 
@@ -256,7 +242,7 @@ fun SecurityTelemetrySheet(
                 tab.isSpeedDial -> "Open any website to allow ads on a specific host"
                 tab.isAdBlockPausedForSite -> "Paused for $siteHost (site allowlisted)"
                 !settings.ublockEnabled -> "Global AdBlocker is currently Off"
-                else -> "Active on $siteHost (${settings.activeAdBlockSolutionsCount}/3 solutions)"
+                else -> "${settings.adBlockLevel.displayName} protection on $siteHost"
               },
             checked = !tab.isAdBlockPausedForSite && settings.ublockEnabled,
             enabled = !tab.isSpeedDial && settings.ublockEnabled,
@@ -277,77 +263,6 @@ fun SecurityTelemetrySheet(
             enabled = !tab.isSpeedDial,
             onCheckedChange = { onToggleSiteJs() },
             switchTag = "site_js_switch",
-          )
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
-          SettingToggleRow(
-            icon = Icons.Default.DesktopWindows,
-            title = "Desktop Site for This Host",
-            subtitle =
-              when {
-                tab.isSpeedDial -> "Open any website to pin desktop or mobile layout"
-                tab.siteDesktopOverride != null ->
-                  if (effectiveSiteDesktop) "Pinned Desktop layout for $siteHost"
-                  else "Pinned Mobile layout for $siteHost"
-                else ->
-                  "Following global mode (${if (settings.desktopModeEnabled) "Desktop" else "Mobile"})"
-              },
-            checked = effectiveSiteDesktop,
-            enabled = !tab.isSpeedDial,
-            onCheckedChange = { onToggleSiteDesktop() },
-            switchTag = "site_desktop_switch",
-          )
-        }
-      }
-
-      Surface(
-        shape = RoundedCornerShape(18.dp),
-        color =
-          if (tab.isMediaCompatBypassEnabled) voltColors.amberAccent.copy(alpha = 0.12f)
-          else voltColors.cardSurface,
-        border =
-          BorderStroke(
-            1.dp,
-            if (tab.isMediaCompatBypassEnabled) voltColors.amberAccent.copy(alpha = 0.55f)
-            else voltColors.cardBorder,
-          ),
-        modifier = Modifier.fillMaxWidth().testTag("site_media_bypass_card"),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Default.PlayCircle,
-            contentDescription = null,
-            tint =
-              if (tab.isMediaCompatBypassEnabled) voltColors.amberAccent
-              else voltColors.brandAccent,
-          )
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Media Compatibility Mode",
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-              text =
-                when {
-                  tab.isSpeedDial -> "Open any media page to toggle compatibility mode"
-                  tab.isMediaCompatBypassEnabled ->
-                    "Active on $siteHost — Pauses Data Saver for protected video players"
-                  else ->
-                    "Enable if a video player refuses to load on $siteHost"
-                },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(
-            checked = tab.isMediaCompatBypassEnabled,
-            enabled = !tab.isSpeedDial,
-            onCheckedChange = { onToggleSiteMediaBypass() },
-            modifier = Modifier.testTag("site_media_bypass_switch"),
           )
         }
       }

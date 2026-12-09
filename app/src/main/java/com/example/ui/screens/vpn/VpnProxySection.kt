@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BrowserSettings
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
 import com.example.vpn.VpnTunnelState
@@ -81,11 +82,13 @@ internal fun VpnProxySectionCard(
   onDisconnectRelay: () -> Unit,
   onToggleAutoProxyFailover: (Boolean) -> Unit,
   onToggleAutoProxyOnLaunch: (Boolean) -> Unit,
+  onSetPublicProxiesOptIn: (Boolean) -> Unit,
+  onRequestEnablePublicProxies: () -> Unit,
   onSelectProtocolFilter: (ProxyProtocolFilter) -> Unit,
   onSelectCountryFilter: (String) -> Unit,
   runWithPublicProxyWarning: (() -> Unit) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   Surface(
     shape = RoundedCornerShape(20.dp),
@@ -137,10 +140,10 @@ internal fun VpnProxySectionCard(
           Text(
             text =
               when {
-                state.isFetchingRelays || state.isConnectingRelay -> "Checking fastest relays..."
+                state.isFetchingRelays || state.isConnectingRelay -> "Connecting proxy..."
                 state.activeRelay != null ->
                   "${state.activeRelay.country} • ${state.activeRelay.ip}:${state.activeRelay.port} (${state.activeRelay.protocol})"
-                else -> "Free relays or custom HTTP/SOCKS5 proxy"
+                else -> "User-supplied HTTP/SOCKS5 proxy"
               },
             style = MaterialTheme.typography.labelSmall,
             color =
@@ -164,13 +167,16 @@ internal fun VpnProxySectionCard(
           checked = state.isAutoProxyActive || state.isConnectingRelay,
           enabled = !state.isFetchingRelays && !state.isConnectingRelay,
           onCheckedChange = { enabled ->
-            if (enabled) {
+            if (!enabled) {
+              onDisconnectRelay()
+            } else if (settings.publicScrapedProxiesEnabled) {
               runWithPublicProxyWarning {
                 if (!showDetails) onToggleDetails()
                 onAutoConnectFastestRelay()
               }
             } else {
-              onDisconnectRelay()
+              if (!showDetails) onToggleDetails()
+              if (!showCustomInput) onToggleCustomInput()
             }
           },
           modifier = Modifier.testTag("proxy_toggle_switch"),
@@ -186,62 +192,30 @@ internal fun VpnProxySectionCard(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Button(
-              onClick = {
-                runWithPublicProxyWarning {
-                  if (state.activeRelay != null) onRotateProxy() else onAutoConnectFastestRelay()
-                }
-              },
-              enabled = !state.isFetchingRelays && !state.isConnectingRelay,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.weight(1f).height(46.dp).testTag("auto_connect_relay_button"),
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = voltColors.brandAccent,
-                  contentColor = voltColors.onBrandAccent,
-                ),
-            ) {
-              if (state.isFetchingRelays || state.isConnectingRelay) {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(16.dp),
-                  strokeWidth = 2.dp,
-                  color = voltColors.onBrandAccent,
-                )
-              } else {
-                Icon(
-                  imageVector = if (state.activeRelay != null) Icons.Default.SwapHoriz else Icons.Default.Bolt,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-              }
-              Spacer(modifier = Modifier.width(6.dp))
+            Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = if (state.activeRelay != null) "Next Fastest" else "Fastest Relay",
-                style = MaterialTheme.typography.labelMedium,
+                text = "Custom HTTP / SOCKS5 Proxy",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Primary private proxy path (ip:port or user:pass@ip:port)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
             OutlinedButton(
               onClick = onToggleCustomInput,
               shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.height(46.dp).testTag("toggle_custom_proxy_button"),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("toggle_custom_proxy_button"),
               contentPadding = PaddingValues(horizontal = 10.dp),
             ) {
               Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(4.dp))
-              Text("Private", style = MaterialTheme.typography.labelMedium)
-            }
-            IconButton(
-              onClick = onRefreshRelays,
-              enabled = !state.isFetchingRelays,
-              modifier = Modifier.testTag("refresh_relays_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = "Refresh free proxies",
-                tint = voltColors.brandAccent,
-              )
+              Text(if (showCustomInput) "Hide" else "Edit", style = MaterialTheme.typography.labelMedium)
             }
           }
 
@@ -272,7 +246,7 @@ internal fun VpnProxySectionCard(
                   onClick = { onConnectCustomProxy(customProxyText, customProxyProtocol) },
                   enabled = customProxyText.contains(':'),
                   shape = RoundedCornerShape(14.dp),
-                  modifier = Modifier.height(44.dp).testTag("connect_custom_proxy_button"),
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("connect_custom_proxy_button"),
                 ) {
                   Text("Connect")
                 }
@@ -280,80 +254,173 @@ internal fun VpnProxySectionCard(
             }
           }
 
+          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.5f))
+
           Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            ProxyProtocolFilter.entries.forEach { filter ->
-              FilterChipPill(
-                label = filter.label,
-                selected = state.selectedProtocolFilter == filter,
-                accentColor = voltColors.brandAccent,
-                onClick = { onSelectProtocolFilter(filter) },
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Public Scraped Proxies (Optional)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text =
+                  if (settings.publicScrapedProxiesEnabled) {
+                    "Public proxies are unencrypted and untrusted. Do not use for logins or payments."
+                  } else {
+                    "Off by default — unencrypted, untrusted third-party lists."
+                  },
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                  if (settings.publicScrapedProxiesEnabled) voltColors.amberAccent
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            if (availableCountries.isNotEmpty()) {
-              FilterChipPill(
-                label = "All",
-                selected = state.selectedCountryFilter == "ALL",
-                accentColor = voltColors.emeraldShield,
-                onClick = { onSelectCountryFilter("ALL") },
-              )
-              availableCountries.forEach { code ->
-                FilterChipPill(
-                  label = code,
-                  selected = state.selectedCountryFilter == code,
-                  accentColor = voltColors.emeraldShield,
-                  onClick = { onSelectCountryFilter(code) },
+            Switch(
+              checked = settings.publicScrapedProxiesEnabled,
+              onCheckedChange = { enable ->
+                if (enable) {
+                  onRequestEnablePublicProxies()
+                } else {
+                  onSetPublicProxiesOptIn(false)
+                }
+              },
+              modifier = Modifier.testTag("public_proxies_opt_in_switch"),
+            )
+          }
+
+          if (settings.publicScrapedProxiesEnabled) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Button(
+                onClick = {
+                  runWithPublicProxyWarning {
+                    if (state.activeRelay != null) onRotateProxy() else onAutoConnectFastestRelay()
+                  }
+                },
+                enabled = !state.isFetchingRelays && !state.isConnectingRelay,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("auto_connect_relay_button"),
+                colors =
+                  ButtonDefaults.buttonColors(
+                    containerColor = voltColors.brandAccent,
+                    contentColor = voltColors.onBrandAccent,
+                  ),
+              ) {
+                if (state.isFetchingRelays || state.isConnectingRelay) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = voltColors.onBrandAccent,
+                  )
+                } else {
+                  Icon(
+                    imageVector = if (state.activeRelay != null) Icons.Default.SwapHoriz else Icons.Default.Bolt,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (state.activeRelay != null) "Next Fastest" else "Fastest Relay",
+                  style = MaterialTheme.typography.labelMedium,
+                )
+              }
+              IconButton(
+                onClick = onRefreshRelays,
+                enabled = !state.isFetchingRelays,
+                modifier = Modifier.testTag("refresh_relays_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Refresh,
+                  contentDescription = "Refresh free proxies",
+                  tint = voltColors.brandAccent,
                 )
               }
             }
-          }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
             Row(
-              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
-              modifier = Modifier.weight(1f),
             ) {
-              Icon(
-                imageVector = Icons.Default.Autorenew,
-                contentDescription = null,
-                tint = voltColors.brandAccent,
-                modifier = Modifier.size(16.dp),
-              )
-              Text(
-                text = "Auto-failover on dead proxy",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              ProxyProtocolFilter.entries.forEach { filter ->
+                FilterChipPill(
+                  label = filter.label,
+                  selected = state.selectedProtocolFilter == filter,
+                  accentColor = voltColors.brandAccent,
+                  onClick = { onSelectProtocolFilter(filter) },
+                )
+              }
+              if (availableCountries.isNotEmpty()) {
+                FilterChipPill(
+                  label = "All",
+                  selected = state.selectedCountryFilter == "ALL",
+                  accentColor = voltColors.emeraldShield,
+                  onClick = { onSelectCountryFilter("ALL") },
+                )
+                availableCountries.forEach { code ->
+                  FilterChipPill(
+                    label = code,
+                    selected = state.selectedCountryFilter == code,
+                    accentColor = voltColors.emeraldShield,
+                    onClick = { onSelectCountryFilter(code) },
+                  )
+                }
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Autorenew,
+                  contentDescription = null,
+                  tint = voltColors.brandAccent,
+                  modifier = Modifier.size(16.dp),
+                )
+                Text(
+                  text = "Auto-failover on dead proxy",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = settings.autoProxyFailoverEnabled,
+                onCheckedChange = onToggleAutoProxyFailover,
               )
             }
-            Switch(
-              checked = settings.autoProxyFailoverEnabled,
-              onCheckedChange = onToggleAutoProxyFailover,
-            )
-          }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = "Auto-scan proxy on startup",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.weight(1f),
-            )
-            Switch(
-              checked = settings.autoProxyOnLaunchEnabled,
-              onCheckedChange = onToggleAutoProxyOnLaunch,
-              modifier = Modifier.testTag("auto_proxy_startup_switch"),
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = "Auto-scan proxy on startup",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+              )
+              Switch(
+                checked = settings.autoProxyOnLaunchEnabled,
+                onCheckedChange = onToggleAutoProxyOnLaunch,
+                modifier = Modifier.testTag("auto_proxy_startup_switch"),
+              )
+            }
           }
         }
       }
@@ -370,7 +437,7 @@ internal fun LazyListScope.proxyRelayItems(
   runWithPublicProxyWarning: (() -> Unit) -> Unit,
 ) {
   items(relays, key = { it.id }) { relay ->
-    val voltColors = LocalVoltColors.current
+    val voltColors = LocalNetCruiserColors.current
     val isConnected = state.activeRelay?.id == relay.id
     Surface(
       shape = RoundedCornerShape(16.dp),
@@ -449,7 +516,7 @@ internal fun FilterChipPill(
   accentColor: Color,
   onClick: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(100.dp),
     color = if (selected) accentColor.copy(alpha = 0.18f) else voltColors.cardElevatedSurface,
@@ -458,13 +525,21 @@ internal fun FilterChipPill(
         width = 1.dp,
         color = if (selected) accentColor else voltColors.cardBorder,
       ),
-    modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(100.dp)).clickable(onClick = onClick),
+    modifier =
+      Modifier.heightIn(min = 48.dp)
+        .minimumInteractiveComponentSize()
+        .clip(RoundedCornerShape(100.dp))
+        .clickable(onClick = onClick),
   ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    Box(
+      modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+      )
+    }
   }
 }

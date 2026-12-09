@@ -65,7 +65,7 @@ private val AlabasterPaperColorScheme =
     onError = Color.White,
   )
 
-private val ArchitecturalVoltShapes =
+private val NetCruiserShapes =
   Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
@@ -73,7 +73,7 @@ private val ArchitecturalVoltShapes =
   )
 
 @Composable
-fun VoltBrowserTheme(
+fun NetCruiserTheme(
   themeMode: AppThemeMode = AppThemeMode.CYBER_OBSIDIAN,
   content: @Composable () -> Unit,
 ) {
@@ -83,11 +83,11 @@ fun VoltBrowserTheme(
       AppThemeMode.ZEN_LIGHT -> AlabasterPaperColorScheme to AlabasterExtendedColors
     }
 
-  CompositionLocalProvider(LocalVoltColors provides extendedColors) {
+  CompositionLocalProvider(LocalNetCruiserColors provides extendedColors) {
     MaterialTheme(
       colorScheme = colorScheme,
-      typography = VoltTypography,
-      shapes = ArchitecturalVoltShapes,
+      typography = NetCruiserTypography,
+      shapes = NetCruiserShapes,
       content = content,
     )
   }

@@ -54,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.MediaKind
 import com.example.data.WebContextMenuTarget
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /** Long-press context action sheet for WebView links, media elements, images, and workspace tiles. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +71,7 @@ fun WebContextMenuSheet(
   onCopiedToast: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -375,7 +375,7 @@ private fun ContextMenuActionRow(
   testTag: String,
   subtitle: String? = null,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(14.dp),
     color = voltColors.cardSurface,

@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 class MediaSnifferCoordinator(
-  private val speedEngine: VoltSpeedEngine,
+  private val speedEngine: NetCruiserSpeedEngine,
   private val scope: CoroutineScope,
   private val tabProvider: (String) -> BrowserTabState?,
   private val updateTab: (String, (BrowserTabState) -> BrowserTabState) -> Unit,

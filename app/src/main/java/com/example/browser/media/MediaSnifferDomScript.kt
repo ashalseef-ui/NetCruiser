@@ -130,8 +130,8 @@ internal object MediaSnifferDomScript {
             }
           });
 
-          var scannedScripts = window.__voltScannedScripts || (window.WeakSet ? new WeakSet() : null);
-          window.__voltScannedScripts = scannedScripts;
+          var scannedScripts = window.__netcruiserScannedScripts || (window.WeakSet ? new WeakSet() : null);
+          window.__netcruiserScannedScripts = scannedScripts;
           var urlPattern = /https?:\/\/[^"'\s<>\\]+(?:\.(?:mp4|webm|mkv|mov|m4v|m3u8|mpd)|videoplayback\?[^"'\s<>\\]+|googlevideo\.com\/videoplayback[^"'\s<>\\]*)(?:\?[^"'\s<>\\]*)?/gi;
           doc.querySelectorAll('script:not([src])').forEach(function(sc) {
             if (scannedScripts && scannedScripts.has(sc)) return;
@@ -198,19 +198,23 @@ internal object MediaSnifferDomScript {
         } catch (e) {}
       }
 
-      function postVoltMessage(type, payload) {
+      function postNetCruiserMessage(type, payload) {
         try {
-          if (window.VoltMediaChannel && typeof window.VoltMediaChannel.postMessage === 'function') {
-            window.VoltMediaChannel.postMessage(JSON.stringify({ type: type, payload: payload }));
+          if (window.NetCruiserMediaChannel && typeof window.NetCruiserMediaChannel.postMessage === 'function') {
+            window.NetCruiserMediaChannel.postMessage(JSON.stringify({ type: type, payload: payload }));
             return true;
           }
-          if (window.VoltMediaBridge) {
-            if (type === 'mediaFound' && window.VoltMediaBridge.onMediaFound) {
-              window.VoltMediaBridge.onMediaFound(JSON.stringify(payload));
+          if (window.NetCruiserMediaBridge) {
+            if (type === 'mediaFound' && window.NetCruiserMediaBridge.onMediaFound) {
+              window.NetCruiserMediaBridge.onMediaFound(JSON.stringify(payload));
               return true;
             }
-            if (type === 'touchTarget' && window.VoltMediaBridge.onTouchTargetDetected) {
-              window.VoltMediaBridge.onTouchTargetDetected(JSON.stringify(payload));
+            if (type === 'touchTarget' && window.NetCruiserMediaBridge.onTouchTargetDetected) {
+              window.NetCruiserMediaBridge.onTouchTargetDetected(JSON.stringify(payload));
+              return true;
+            }
+            if (type === 'loginFormDetected' && window.NetCruiserMediaBridge.onLoginFormDetected) {
+              window.NetCruiserMediaBridge.onLoginFormDetected(!!(payload && payload.hasLoginForm));
               return true;
             }
           }
@@ -225,7 +229,7 @@ internal object MediaSnifferDomScript {
           if (isMediaLink(abs) && !isLikelyJunkOrAdUrl(abs)) {
             var kind = classifySrc(abs);
             if (kind !== 'AUDIO') {
-              postVoltMessage('mediaFound', [{
+              postNetCruiserMessage('mediaFound', [{
                 url: abs,
                 kind: kind,
                 title: document.title || location.hostname || 'Web Video',
@@ -238,8 +242,8 @@ internal object MediaSnifferDomScript {
         } catch (e) {}
       }
 
-      if (!window.__voltNetworkHooked) {
-        window.__voltNetworkHooked = true;
+      if (!window.__netcruiserNetworkHooked) {
+        window.__netcruiserNetworkHooked = true;
         try {
           var origFetch = window.fetch;
           if (origFetch) {
@@ -261,8 +265,50 @@ internal object MediaSnifferDomScript {
         } catch (e) {}
       }
 
-      window.__voltScanMedia = function() {
+      function checkLoginFormInDoc(doc) {
         try {
+          if (!doc || !doc.querySelector) return false;
+          if (doc.querySelector('input[type="password"], input[autocomplete="current-password" i], input[autocomplete="new-password" i], input[autocomplete="username" i]')) {
+            return true;
+          }
+          var forms = doc.querySelectorAll('form');
+          for (var i = 0; i < forms.length; i++) {
+            var action = (forms[i].getAttribute('action') || '').toLowerCase();
+            var clsId = ((forms[i].id || '') + ' ' + (typeof forms[i].className === 'string' ? forms[i].className : '')).toLowerCase();
+            if (/(?:login|signin|sign-in|log-in|auth)/.test(action) || /(?:login|signin|sign-in)/.test(clsId)) {
+              if (forms[i].querySelector('input:not([type="hidden"]):not([type="submit"]):not([type="button"])')) {
+                return true;
+              }
+            }
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      window.__netcruiserCheckLoginForm = function() {
+        try {
+          var hasLogin = checkLoginFormInDoc(document);
+          if (!hasLogin) {
+            var frames = document.querySelectorAll('iframe');
+            for (var i = 0; i < frames.length; i++) {
+              try {
+                if (frames[i].contentDocument && checkLoginFormInDoc(frames[i].contentDocument)) {
+                  hasLogin = true;
+                  break;
+                }
+              } catch (e) {}
+            }
+          }
+          if (window.__netcruiserHasLoginForm !== hasLogin) {
+            window.__netcruiserHasLoginForm = hasLogin;
+            postNetCruiserMessage('loginFormDetected', { hasLoginForm: hasLogin });
+          }
+        } catch (e) {}
+      };
+
+      window.__netcruiserScanMedia = function() {
+        try {
+          window.__netcruiserCheckLoginForm();
           var found = [];
           var seen = {};
           var pageTitle = document.title || location.hostname || 'Web Video';
@@ -274,27 +320,33 @@ internal object MediaSnifferDomScript {
             } catch (e) {}
           });
           if (found.length > 0) {
-            postVoltMessage('mediaFound', found.slice(0, 40));
+            postNetCruiserMessage('mediaFound', found.slice(0, 40));
           }
         } catch (e) {}
       };
 
-      if (!window.__voltSnifferActive) {
-        window.__voltSnifferActive = true;
-        document.addEventListener('play', window.__voltScanMedia, true);
-        document.addEventListener('loadedmetadata', window.__voltScanMedia, true);
+      if (!window.__netcruiserSnifferActive) {
+        window.__netcruiserSnifferActive = true;
+        document.addEventListener('play', window.__netcruiserScanMedia, true);
+        document.addEventListener('loadedmetadata', window.__netcruiserScanMedia, true);
+        document.addEventListener('focusin', function(e) {
+          var t = e && e.target;
+          if (t && t.tagName && t.tagName.toUpperCase() === 'INPUT') {
+            window.__netcruiserCheckLoginForm();
+          }
+        }, true);
         if (window.MutationObserver && document.body) {
           var obs = new MutationObserver(function() {
-            clearTimeout(window.__voltDebounce);
-            window.__voltDebounce = setTimeout(window.__voltScanMedia, 600);
+            clearTimeout(window.__netcruiserDebounce);
+            window.__netcruiserDebounce = setTimeout(window.__netcruiserScanMedia, 600);
           });
           obs.observe(document.body, { childList: true, subtree: true });
         }
       }
 
-      if (!window.__voltContextTouchHooked) {
-        window.__voltContextTouchHooked = true;
-        window.__voltHadTouchTarget = false;
+      if (!window.__netcruiserContextTouchHooked) {
+        window.__netcruiserContextTouchHooked = true;
+        window.__netcruiserHadTouchTarget = false;
         function inspectTouchContext(target, clientX, clientY) {
           try {
             var linkUrl = '', linkText = '', imageUrl = '', mediaUrl = '', mediaTitle = '';
@@ -331,10 +383,10 @@ internal object MediaSnifferDomScript {
               }
             }
             var hasTarget = !!(linkUrl || imageUrl || mediaUrl);
-            if (!hasTarget && !window.__voltHadTouchTarget) return;
-            window.__voltHadTouchTarget = hasTarget;
+            if (!hasTarget && !window.__netcruiserHadTouchTarget) return;
+            window.__netcruiserHadTouchTarget = hasTarget;
             if (hasTarget) {
-              postVoltMessage('touchTarget', {
+              postNetCruiserMessage('touchTarget', {
                 linkUrl: linkUrl || '',
                 linkText: linkText || '',
                 imageUrl: imageUrl || '',
@@ -352,8 +404,8 @@ internal object MediaSnifferDomScript {
           inspectTouchContext(e.target, e.clientX, e.clientY);
         }, { capture: true, passive: true });
       }
-      window.__voltScanMedia();
-      setTimeout(window.__voltScanMedia, 1000);
+      window.__netcruiserScanMedia();
+      setTimeout(window.__netcruiserScanMedia, 1000);
     })();
     """
       .trimIndent()

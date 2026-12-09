@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -22,11 +23,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessHigh
@@ -35,6 +41,8 @@ import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,6 +60,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +83,7 @@ import com.example.media.ExternalMediaSupport
 import com.example.media.MediaPlayerUiState
 import com.example.media.SelectableTrackOption
 import com.example.ui.components.formatDurationMs
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -116,9 +125,11 @@ fun MediaPlayerOverlay(
   onDownload: () -> Unit,
   onOpenExternal: () -> Unit,
   onClose: () -> Unit,
+  hasSeenGestureHint: Boolean = true,
+  onDismissGestureHint: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val activity = context as? Activity
   val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
@@ -126,6 +137,9 @@ fun MediaPlayerOverlay(
   var showControls by remember { mutableStateOf(true) }
   var isControlsLocked by remember { mutableStateOf(false) }
   var showStudioSheet by remember { mutableStateOf(false) }
+  var showGestureHint by rememberSaveable { mutableStateOf(!hasSeenGestureHint) }
+  var lockHintSeq by remember { mutableIntStateOf(0) }
+  var showLockHintBadge by remember { mutableStateOf(false) }
   var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
   // Gesture HUD indicators
@@ -176,6 +190,29 @@ fun MediaPlayerOverlay(
     if (seekBurstSeq > 0) {
       delay(650L)
       seekBurstText = null
+    }
+  }
+
+  LaunchedEffect(lockHintSeq) {
+    if (lockHintSeq > 0) {
+      showLockHintBadge = true
+      delay(1800L)
+      showLockHintBadge = false
+    }
+  }
+
+  BackHandler(enabled = state.isVisible && !state.isMinimized && !isInPipMode) {
+    when {
+      showStudioSheet -> showStudioSheet = false
+      showGestureHint -> {
+        showGestureHint = false
+        onDismissGestureHint()
+      }
+      isControlsLocked -> {
+        showControls = true
+        lockHintSeq++
+      }
+      else -> onMinimize()
     }
   }
 
@@ -481,17 +518,53 @@ fun MediaPlayerOverlay(
       }
     }
 
-    if (isControlsLocked && showControls && !isInPipMode) {
+    if (isControlsLocked && (showControls || showLockHintBadge) && !isInPipMode) {
+      if (showLockHintBadge) {
+        Surface(
+          shape = CircleShape,
+          color = Color(0xD9121216),
+          border = BorderStroke(1.dp, voltColors.amberAccent.copy(alpha = 0.7f)),
+          modifier =
+            Modifier.align(Alignment.TopCenter)
+              .padding(top = 56.dp)
+              .testTag("player_lock_hint_badge"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              Icons.Default.Lock,
+              contentDescription = null,
+              tint = voltColors.amberAccent,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = "Screen locked — Tap to Unlock",
+              style = MaterialTheme.typography.labelMedium,
+              color = Color.White,
+            )
+          }
+        }
+      }
       Surface(
         shape = CircleShape,
         color = Color(0xCC121216),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+        border =
+          BorderStroke(
+            1.dp,
+            if (showLockHintBadge) voltColors.amberAccent else Color.White.copy(alpha = 0.2f),
+          ),
         modifier =
           Modifier.align(Alignment.BottomStart)
             .padding(20.dp)
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .clickable { isControlsLocked = false }
+            .clickable {
+              isControlsLocked = false
+              showLockHintBadge = false
+            }
             .testTag("player_unlock_button"),
       ) {
         Row(
@@ -554,9 +627,20 @@ fun MediaPlayerOverlay(
           onCycleResizeMode = onCycleResizeMode,
           onToggleLandscapeLock = onToggleLandscapeLock,
           onOpenExternal = onOpenExternal,
+          onShowGestureHint = { showGestureHint = true },
           modifier = Modifier.align(Alignment.BottomCenter),
         )
       }
+    }
+
+    if (showGestureHint && !isInPipMode) {
+      PlayerGestureHintOverlay(
+        onDismiss = {
+          showGestureHint = false
+          onDismissGestureHint()
+        },
+        modifier = Modifier.fillMaxSize(),
+      )
     }
 
     if (showStudioSheet && !isInPipMode) {
@@ -576,6 +660,131 @@ fun MediaPlayerOverlay(
           showStudioSheet = false
         },
         onDismiss = { showStudioSheet = false },
+      )
+    }
+  }
+}
+
+@Composable
+private fun PlayerGestureHintOverlay(
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = LocalNetCruiserColors.current
+  Box(
+    modifier =
+      modifier
+        .background(Color(0xCC0D0D10))
+        .clickable(onClick = onDismiss)
+        .padding(24.dp)
+        .testTag("player_gesture_hint_overlay"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      shape = RoundedCornerShape(24.dp),
+      color = Color(0xFF17181E),
+      border = BorderStroke(1.dp, colors.brandAccent.copy(alpha = 0.45f)),
+      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().clickable(enabled = false) {},
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Cinema Gestures",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+          )
+          Text(
+            text = "Quick touch controls during playback. Reopen anytime via ? below.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFBFC2CC),
+          )
+        }
+
+        GestureHintRow(
+          icon = Icons.Default.BrightnessHigh,
+          tint = colors.amberAccent,
+          title = "Left side swipe",
+          subtitle = "Drag up or down to adjust screen brightness",
+        )
+        GestureHintRow(
+          icon = Icons.AutoMirrored.Filled.VolumeUp,
+          tint = colors.brandAccent,
+          title = "Right side swipe",
+          subtitle = "Drag up or down to adjust media volume",
+        )
+        GestureHintRow(
+          icon = Icons.Default.FastForward,
+          tint = colors.brandAccent,
+          title = "Horizontal swipe or double-tap",
+          subtitle = "Scrub smoothly or double-tap left/right to jump ±10s",
+        )
+        GestureHintRow(
+          icon = Icons.Default.Speed,
+          tint = colors.emeraldShield,
+          title = "Long-press & hold",
+          subtitle = "Boost playback to 2.0x while holding down",
+        )
+        GestureHintRow(
+          icon = Icons.Default.Lock,
+          tint = colors.amberAccent,
+          title = "Lock controls",
+          subtitle = "Prevent accidental touches; tap the unlock pill to restore",
+        )
+
+        Button(
+          onClick = onDismiss,
+          shape = RoundedCornerShape(14.dp),
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = colors.brandAccent,
+              contentColor = colors.onBrandAccent,
+            ),
+          modifier =
+            Modifier.fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("dismiss_player_gesture_hint_button"),
+        ) {
+          Text("Got it", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun GestureHintRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  tint: Color,
+  title: String,
+  subtitle: String,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = tint.copy(alpha = 0.16f),
+      modifier = Modifier.size(40.dp),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+      }
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = Color.White,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color(0xFFBFC2CC),
       )
     }
   }

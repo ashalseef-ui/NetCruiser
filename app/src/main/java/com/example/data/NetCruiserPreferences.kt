@@ -7,15 +7,17 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.browser.ublock.AdBlockLevel
 import com.example.vpn.WireGuardMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.voltDataStore by preferencesDataStore(name = "volt_browser_prefs")
+private val Context.netCruiserDataStore by preferencesDataStore(name = "volt_browser_prefs")
 
-class VoltPreferences(private val context: Context) {
+class NetCruiserPreferences(private val context: Context) {
 
   private object Keys {
+    val ADBLOCK_LEVEL = stringPreferencesKey("adblock_protection_level_v1")
     val UBLOCK_ENABLED = booleanPreferencesKey("ublock_enabled")
     val UBLOCK_SOLUTION_ENABLED = booleanPreferencesKey("adblock_ublock_origin_enabled")
     val GHOSTERY_SOLUTION_ENABLED = booleanPreferencesKey("adblock_ghostery_enabled")
@@ -34,6 +36,7 @@ class VoltPreferences(private val context: Context) {
     val SAVED_CUSTOM_WG_CONF = stringPreferencesKey("saved_custom_wg_conf")
     val SAVED_CUSTOM_WG_NAME = stringPreferencesKey("saved_custom_wg_name")
     val WG_KILL_SWITCH = booleanPreferencesKey("wireguard_kill_switch_enabled")
+    val PUBLIC_PROXIES_OPT_IN = booleanPreferencesKey("public_proxies_opt_in_v1")
     val PUBLIC_PROXY_WARNED = booleanPreferencesKey("public_proxy_warned")
     val AUTO_PROXY_ON_LAUNCH = booleanPreferencesKey("auto_proxy_on_launch")
     val AUTO_PROXY_FAILOVER = booleanPreferencesKey("auto_proxy_failover")
@@ -44,10 +47,11 @@ class VoltPreferences(private val context: Context) {
     val AVG_LOAD_MS = longPreferencesKey("avg_load_time_ms")
     val MEASURED_PAGES = intPreferencesKey("measured_page_count")
     val STARTUP_ALL_OFF_MIGRATED = booleanPreferencesKey("startup_all_vpn_off_v1")
+    val PLAYER_GESTURE_HINT_SEEN = booleanPreferencesKey("player_gesture_hint_seen_v1")
   }
 
   val settings: Flow<BrowserSettings> =
-    context.voltDataStore.data.map { prefs ->
+    context.netCruiserDataStore.data.map { prefs ->
       val engineName = prefs[Keys.SEARCH_ENGINE] ?: SearchEngine.DUCKDUCKGO.name
       val engine =
         SearchEngine.entries.firstOrNull { it.name == engineName } ?: SearchEngine.DUCKDUCKGO
@@ -63,11 +67,21 @@ class VoltPreferences(private val context: Context) {
       val decryptedCustomWg =
         if (rawCustomWg.isBlank()) "" else SecureConfigCipher.decrypt(rawCustomWg)
 
+      val savedLevelName = prefs[Keys.ADBLOCK_LEVEL]
+      val adBlockLevel =
+        if (savedLevelName != null) {
+          AdBlockLevel.entries.firstOrNull { it.name == savedLevelName } ?: AdBlockLevel.STRICT
+        } else {
+          migrateLegacyAdBlockLevel(
+            ublockEnabled = prefs[Keys.UBLOCK_ENABLED] ?: true,
+            uboEnabled = prefs[Keys.UBLOCK_SOLUTION_ENABLED] ?: true,
+            ghosteryEnabled = prefs[Keys.GHOSTERY_SOLUTION_ENABLED] ?: true,
+            adblockEnabled = prefs[Keys.ADBLOCK_SOLUTION_ENABLED] ?: true,
+          )
+        }
+
       BrowserSettings(
-        ublockEnabled = prefs[Keys.UBLOCK_ENABLED] ?: true,
-        ublockOriginSolutionEnabled = prefs[Keys.UBLOCK_SOLUTION_ENABLED] ?: true,
-        ghosterySolutionEnabled = prefs[Keys.GHOSTERY_SOLUTION_ENABLED] ?: true,
-        adblockSolutionEnabled = prefs[Keys.ADBLOCK_SOLUTION_ENABLED] ?: true,
+        adBlockLevel = adBlockLevel,
         ublockCustomFilters = prefs[Keys.UBLOCK_CUSTOM_FILTERS].orEmpty(),
         liteModeEnabled = prefs[Keys.LITE_MODE] ?: false,
         httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: false,
@@ -81,8 +95,10 @@ class VoltPreferences(private val context: Context) {
         warpConfigDecryptFailed = rawWarp.isNotBlank() && decryptedWarp == null,
         customWgConfigDecryptFailed = rawCustomWg.isNotBlank() && decryptedCustomWg == null,
         wireGuardKillSwitchEnabled = prefs[Keys.WG_KILL_SWITCH] ?: false,
+        publicScrapedProxiesEnabled = prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false,
         hasSeenPublicProxyWarning = prefs[Keys.PUBLIC_PROXY_WARNED] ?: false,
-        autoProxyOnLaunchEnabled = prefs[Keys.AUTO_PROXY_ON_LAUNCH] ?: false,
+        autoProxyOnLaunchEnabled =
+          (prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false) && (prefs[Keys.AUTO_PROXY_ON_LAUNCH] ?: false),
         autoProxyFailoverEnabled = prefs[Keys.AUTO_PROXY_FAILOVER] ?: true,
         searchEngine = engine,
         themeMode = theme,
@@ -90,74 +106,73 @@ class VoltPreferences(private val context: Context) {
         cumulativeBytesSaved = prefs[Keys.BYTES_SAVED] ?: 0L,
         avgLoadTimeMs = prefs[Keys.AVG_LOAD_MS] ?: 0L,
         measuredPageCount = prefs[Keys.MEASURED_PAGES] ?: 0,
+        hasSeenPlayerGestureHint = prefs[Keys.PLAYER_GESTURE_HINT_SEEN] ?: false,
       )
     }
 
-  suspend fun setUBlockEnabled(enabled: Boolean) {
-    context.voltDataStore.edit {
-      it[Keys.UBLOCK_ENABLED] = enabled
-    }
-  }
-
-  suspend fun setUBlockOriginSolutionEnabled(enabled: Boolean) {
-    context.voltDataStore.edit {
-      it[Keys.UBLOCK_SOLUTION_ENABLED] = enabled
-    }
-  }
-
-  suspend fun setGhosterySolutionEnabled(enabled: Boolean) {
-    context.voltDataStore.edit {
-      it[Keys.GHOSTERY_SOLUTION_ENABLED] = enabled
-    }
-  }
-
-  suspend fun setAdblockSolutionEnabled(enabled: Boolean) {
-    context.voltDataStore.edit {
-      it[Keys.ADBLOCK_SOLUTION_ENABLED] = enabled
+  suspend fun setAdBlockLevel(level: AdBlockLevel) {
+    context.netCruiserDataStore.edit {
+      it[Keys.ADBLOCK_LEVEL] = level.name
+      it[Keys.UBLOCK_ENABLED] = level != AdBlockLevel.OFF
     }
   }
 
   suspend fun setUBlockCustomFilters(rulesText: String) {
-    context.voltDataStore.edit {
+    context.netCruiserDataStore.edit {
       it[Keys.UBLOCK_CUSTOM_FILTERS] = rulesText
     }
   }
 
   suspend fun setLiteMode(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.LITE_MODE] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.LITE_MODE] = enabled }
   }
 
   suspend fun setHttpsOnly(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.HTTPS_ONLY] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.HTTPS_ONLY] = enabled }
   }
 
   suspend fun setWireGuardKillSwitch(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.WG_KILL_SWITCH] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.WG_KILL_SWITCH] = enabled }
+  }
+
+  suspend fun setPublicProxiesOptIn(enabled: Boolean) {
+    context.netCruiserDataStore.edit {
+      it[Keys.PUBLIC_PROXIES_OPT_IN] = enabled
+      if (enabled) {
+        it[Keys.PUBLIC_PROXY_WARNED] = true
+      } else {
+        it[Keys.AUTO_PROXY_ON_LAUNCH] = false
+      }
+    }
   }
 
   suspend fun setPublicProxyWarned(warned: Boolean) {
-    context.voltDataStore.edit { it[Keys.PUBLIC_PROXY_WARNED] = warned }
+    context.netCruiserDataStore.edit { it[Keys.PUBLIC_PROXY_WARNED] = warned }
+  }
+
+  suspend fun setPlayerGestureHintSeen(seen: Boolean) {
+    context.netCruiserDataStore.edit { it[Keys.PLAYER_GESTURE_HINT_SEEN] = seen }
   }
 
   suspend fun setDarkWeb(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.DARK_WEB] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.DARK_WEB] = enabled }
   }
 
   suspend fun setDesktopMode(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.DESKTOP_MODE] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.DESKTOP_MODE] = enabled }
   }
 
   suspend fun setAutoWireGuardOnLaunch(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.AUTO_WIREGUARD_ON_LAUNCH] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.AUTO_WIREGUARD_ON_LAUNCH] = enabled }
   }
 
   suspend fun setPreferredWireGuardMode(mode: WireGuardMode) {
-    context.voltDataStore.edit { it[Keys.PREFERRED_WG_MODE] = mode.name }
+    context.netCruiserDataStore.edit { it[Keys.PREFERRED_WG_MODE] = mode.name }
   }
 
   suspend fun saveWarpConfig(confText: String) {
     val encrypted = SecureConfigCipher.encrypt(confText)
-    context.voltDataStore.edit {
+    context.netCruiserDataStore.edit {
       it[Keys.SAVED_WARP_CONF] = encrypted
       it[Keys.PREFERRED_WG_MODE] = WireGuardMode.WARP_FREE.name
     }
@@ -165,7 +180,7 @@ class VoltPreferences(private val context: Context) {
 
   suspend fun saveCustomWireGuardConfig(confText: String, profileName: String) {
     val encrypted = SecureConfigCipher.encrypt(confText)
-    context.voltDataStore.edit {
+    context.netCruiserDataStore.edit {
       it[Keys.SAVED_CUSTOM_WG_CONF] = encrypted
       it[Keys.SAVED_CUSTOM_WG_NAME] = profileName
       it[Keys.PREFERRED_WG_MODE] = WireGuardMode.CUSTOM_CONF.name
@@ -173,23 +188,23 @@ class VoltPreferences(private val context: Context) {
   }
 
   suspend fun setAutoProxyOnLaunch(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.AUTO_PROXY_ON_LAUNCH] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.AUTO_PROXY_ON_LAUNCH] = enabled }
   }
 
   suspend fun setAutoProxyFailover(enabled: Boolean) {
-    context.voltDataStore.edit { it[Keys.AUTO_PROXY_FAILOVER] = enabled }
+    context.netCruiserDataStore.edit { it[Keys.AUTO_PROXY_FAILOVER] = enabled }
   }
 
   suspend fun setSearchEngine(engine: SearchEngine) {
-    context.voltDataStore.edit { it[Keys.SEARCH_ENGINE] = engine.name }
+    context.netCruiserDataStore.edit { it[Keys.SEARCH_ENGINE] = engine.name }
   }
 
   suspend fun setThemeMode(mode: AppThemeMode) {
-    context.voltDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    context.netCruiserDataStore.edit { it[Keys.THEME_MODE] = mode.name }
   }
 
   suspend fun recordTelemetry(trackersBlocked: Int, bytesSaved: Long, loadTimeMs: Long) {
-    context.voltDataStore.edit { prefs ->
+    context.netCruiserDataStore.edit { prefs ->
       if (trackersBlocked > 0) {
         prefs[Keys.TRACKERS_BLOCKED] = (prefs[Keys.TRACKERS_BLOCKED] ?: 0L) + trackersBlocked
       }
@@ -208,25 +223,50 @@ class VoltPreferences(private val context: Context) {
   }
 
   suspend fun ensureStartupVpnOffDefault() {
-    context.voltDataStore.edit { prefs ->
+    context.netCruiserDataStore.edit { prefs ->
       if (prefs[Keys.STARTUP_ALL_OFF_MIGRATED] != true) {
         prefs[Keys.AUTO_WIREGUARD_ON_LAUNCH] = false
         prefs[Keys.AUTO_PROXY_ON_LAUNCH] = false
+        prefs[Keys.PUBLIC_PROXIES_OPT_IN] = false
         prefs[Keys.STARTUP_ALL_OFF_MIGRATED] = true
       }
       if (prefs[Keys.UBLOCK_STARTUP_MIGRATED] != true) {
         prefs.remove(Keys.LEGACY_TURBO_SHIELD)
         prefs.remove(Keys.LEGACY_AD_BLOCKER_TYPE)
+        prefs[Keys.ADBLOCK_LEVEL] = AdBlockLevel.STRICT.name
         prefs[Keys.UBLOCK_ENABLED] = true
-        prefs[Keys.UBLOCK_SOLUTION_ENABLED] = true
-        prefs[Keys.GHOSTERY_SOLUTION_ENABLED] = true
-        prefs[Keys.ADBLOCK_SOLUTION_ENABLED] = true
         prefs[Keys.UBLOCK_STARTUP_MIGRATED] = true
+      } else if (prefs[Keys.ADBLOCK_LEVEL] == null) {
+        val migrated =
+          migrateLegacyAdBlockLevel(
+            ublockEnabled = prefs[Keys.UBLOCK_ENABLED] ?: true,
+            uboEnabled = prefs[Keys.UBLOCK_SOLUTION_ENABLED] ?: true,
+            ghosteryEnabled = prefs[Keys.GHOSTERY_SOLUTION_ENABLED] ?: true,
+            adblockEnabled = prefs[Keys.ADBLOCK_SOLUTION_ENABLED] ?: true,
+          )
+        prefs[Keys.ADBLOCK_LEVEL] = migrated.name
+        prefs[Keys.UBLOCK_ENABLED] = migrated != AdBlockLevel.OFF
       }
     }
   }
 
   suspend fun clearAll() {
-    context.voltDataStore.edit { it.clear() }
+    context.netCruiserDataStore.edit { it.clear() }
+  }
+
+  companion object {
+    internal fun migrateLegacyAdBlockLevel(
+      ublockEnabled: Boolean,
+      uboEnabled: Boolean,
+      ghosteryEnabled: Boolean,
+      adblockEnabled: Boolean,
+    ): AdBlockLevel {
+      val anySolutionOn = uboEnabled || ghosteryEnabled || adblockEnabled
+      return when {
+        !ublockEnabled || !anySolutionOn -> AdBlockLevel.OFF
+        uboEnabled && ghosteryEnabled && adblockEnabled -> AdBlockLevel.STRICT
+        else -> AdBlockLevel.STANDARD
+      }
+    }
   }
 }

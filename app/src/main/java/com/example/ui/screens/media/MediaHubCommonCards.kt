@@ -23,15 +23,23 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +61,7 @@ import com.example.data.DetectedMediaItem
 import com.example.data.MediaKind
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatDurationMs
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -66,8 +74,10 @@ internal fun DetectedMediaCard(
   onOpenExternalDetected: (DetectedMediaItem) -> Unit,
   onLongPressDetectedMedia: (DetectedMediaItem) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
+  var overflowExpanded by remember(item.url) { mutableStateOf(false) }
+
   val kindBadge =
     item.resolutionLabel ?: when (item.kind) {
       MediaKind.STREAM_HLS -> "HLS"
@@ -159,23 +169,47 @@ internal fun DetectedMediaCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = voltColors.cardElevatedSurface,
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(10.dp))
-              .clickable {
+        Box {
+          IconButton(
+            onClick = { overflowExpanded = true },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("sniffer_overflow_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.MoreVert,
+              contentDescription = "More media actions",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          DropdownMenu(
+            expanded = overflowExpanded,
+            onDismissRequest = { overflowExpanded = false },
+          ) {
+            if (isPlayable) {
+              DropdownMenuItem(
+                text = { Text("Download") },
+                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                onClick = {
+                  overflowExpanded = false
+                  onDownloadDetected(item)
+                },
+              )
+              DropdownMenuItem(
+                text = { Text("Open in External App") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                  overflowExpanded = false
+                  onOpenExternalDetected(item)
+                },
+              )
+            }
+            DropdownMenuItem(
+              text = { Text("Copy URL") },
+              leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+              onClick = {
+                overflowExpanded = false
                 clipboard.setText(AnnotatedString(item.url))
                 onCopyUrlToast()
               },
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Default.ContentCopy,
-              contentDescription = "Copy media URL",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(15.dp),
             )
           }
         }
@@ -249,36 +283,14 @@ internal fun DetectedMediaCard(
       }
 
       if (isPlayable) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          CompactMediaPillButton(
-            icon = Icons.Default.PlayArrow,
-            label = "Play",
-            containerColor = voltColors.brandAccent,
-            contentColor = voltColors.onBrandAccent,
-            onClick = { onPlayDetected(item) },
-            modifier = Modifier.weight(1f).testTag("sniffer_play_button"),
-          )
-          CompactMediaPillButton(
-            icon = Icons.Default.Download,
-            label = "Download",
-            containerColor = voltColors.emeraldShield.copy(alpha = 0.18f),
-            contentColor = voltColors.emeraldShield,
-            onClick = { onDownloadDetected(item) },
-            modifier = Modifier.weight(1f).testTag("sniffer_download_button"),
-          )
-          CompactMediaPillButton(
-            icon = Icons.AutoMirrored.Filled.OpenInNew,
-            label = "External",
-            containerColor = voltColors.cardElevatedSurface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            onClick = { onOpenExternalDetected(item) },
-            modifier = Modifier.weight(1f).testTag("sniffer_external_button"),
-          )
-        }
+        CompactMediaPillButton(
+          icon = Icons.Default.PlayArrow,
+          label = "Play",
+          containerColor = voltColors.brandAccent,
+          contentColor = voltColors.onBrandAccent,
+          onClick = { onPlayDetected(item) },
+          modifier = Modifier.fillMaxWidth().testTag("sniffer_play_button"),
+        )
       }
     }
   }

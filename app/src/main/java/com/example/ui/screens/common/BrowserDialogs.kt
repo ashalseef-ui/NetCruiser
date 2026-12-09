@@ -1,21 +1,29 @@
 package com.example.ui.screens.common
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -28,13 +36,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LocalVoltColors
+import com.example.data.BookmarkEntity
+import com.example.data.BrowserTabState
+import com.example.ui.components.extractHost
+import com.example.ui.theme.LocalNetCruiserColors
 
 /** Compact metric tile used in the Security & Privacy telemetry header. */
 @Composable
@@ -44,7 +56,7 @@ fun TelemetryCard(
   tint: Color,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(16.dp),
@@ -83,7 +95,7 @@ fun SettingToggleRow(
   enabled: Boolean = true,
   switchTag: String? = null,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Row(
     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -111,20 +123,69 @@ fun SettingToggleRow(
   }
 }
 
-/** Modal dialog for pinning a custom website tile to the Speed Dial workspace. */
+/** Modal dialog for pinning a custom website tile, current tab, or bookmark to the Start Page. */
 @Composable
 fun AddSpeedDialDialog(
+  activeTab: BrowserTabState? = null,
+  bookmarks: List<BookmarkEntity> = emptyList(),
+  speedDialUrls: Set<String> = emptySet(),
   onConfirm: (url: String, title: String) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val colors = LocalNetCruiserColors.current
   var title by remember { mutableStateOf("") }
   var url by remember { mutableStateOf("") }
+  val canPinCurrentTab =
+    activeTab != null &&
+      !activeTab.isSpeedDial &&
+      activeTab.url.isNotBlank() &&
+      activeTab.url !in speedDialUrls
+  val availableBookmarks =
+    remember(bookmarks, speedDialUrls) {
+      bookmarks.filter { !it.isSpeedDial && it.url.isNotBlank() && it.url !in speedDialUrls }
+    }
 
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("Pin to Start Page") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (canPinCurrentTab && activeTab != null) {
+          OutlinedButton(
+            onClick = { onConfirm(activeTab.url, activeTab.title) },
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pin_current_tab_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.PushPin,
+              contentDescription = null,
+              tint = colors.brandAccent,
+              modifier = Modifier.size(16.dp),
+            )
+            Column(
+              modifier = Modifier.weight(1f).padding(start = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+              Text(
+                text = "Pin current tab",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = activeTab.title.ifBlank { extractHost(activeTab.url) },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+
         OutlinedTextField(
           value = title,
           onValueChange = { title = it },
@@ -139,6 +200,66 @@ fun AddSpeedDialDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("pin_url_input"),
         )
+
+        if (availableBookmarks.isNotEmpty()) {
+          HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.6f))
+          Text(
+            text = "From bookmarks",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.brandAccent,
+          )
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .heightIn(max = 180.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            availableBookmarks.forEach { bm ->
+              val shape = RoundedCornerShape(12.dp)
+              Surface(
+                shape = shape,
+                color = colors.cardSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(shape)
+                    .clickable { onConfirm(bm.url, bm.title) }
+                    .testTag("pin_from_bookmark_${bm.id}"),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Bookmark,
+                    contentDescription = null,
+                    tint = colors.brandAccent,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = bm.title.ifBlank { extractHost(bm.url) },
+                      style = MaterialTheme.typography.labelLarge,
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = extractHost(bm.url),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     confirmButton = {

@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.browser.ublock.AdBlockLevel
 import java.util.UUID
 
 enum class SearchEngine(
@@ -169,6 +170,7 @@ data class BrowserTabState(
   val detectedMedia: List<DetectedMediaItem> = emptyList(),
   val isScanningMedia: Boolean = false,
   val isSpeedDial: Boolean = true,
+  val hasLoginForm: Boolean = false,
 )
 
 enum class SitePermissionType(val label: String) {
@@ -195,10 +197,7 @@ enum class AppThemeMode(val displayName: String) {
 }
 
 data class BrowserSettings(
-  val ublockEnabled: Boolean = true,
-  val ublockOriginSolutionEnabled: Boolean = true,
-  val ghosterySolutionEnabled: Boolean = true,
-  val adblockSolutionEnabled: Boolean = true,
+  val adBlockLevel: AdBlockLevel = AdBlockLevel.STRICT,
   val ublockCustomFilters: String = "",
   val liteModeEnabled: Boolean = false,
   val httpsOnlyEnabled: Boolean = false,
@@ -212,6 +211,7 @@ data class BrowserSettings(
   val warpConfigDecryptFailed: Boolean = false,
   val customWgConfigDecryptFailed: Boolean = false,
   val wireGuardKillSwitchEnabled: Boolean = false,
+  val publicScrapedProxiesEnabled: Boolean = false,
   val hasSeenPublicProxyWarning: Boolean = false,
   val autoProxyOnLaunchEnabled: Boolean = false,
   val autoProxyFailoverEnabled: Boolean = true,
@@ -221,11 +221,10 @@ data class BrowserSettings(
   val cumulativeBytesSaved: Long = 0L,
   val avgLoadTimeMs: Long = 0L,
   val measuredPageCount: Int = 0,
+  val hasSeenPlayerGestureHint: Boolean = false,
 ) {
-  val activeAdBlockSolutionsCount: Int
-    get() =
-      if (!ublockEnabled) 0
-      else listOf(ublockOriginSolutionEnabled, ghosterySolutionEnabled, adblockSolutionEnabled).count { it }
+  val ublockEnabled: Boolean
+    get() = adBlockLevel != AdBlockLevel.OFF
 }
 
 data class WebContextMenuTarget(

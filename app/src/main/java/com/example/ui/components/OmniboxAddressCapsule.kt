@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BrowserTabState
 import com.example.data.SearchEngine
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import com.example.ui.theme.badgeAccentColor
 
 /**
@@ -88,7 +88,7 @@ internal fun RowScope.OmniboxAddressCapsule(
   onHardReload: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   val capsuleShape = RoundedCornerShape(18.dp)
   val engineAccent = searchEngine.badgeAccentColor(voltColors.isLightTheme)
@@ -312,7 +312,7 @@ internal fun MediaStudioTriggerPill(
   detectedMediaCount: Int,
   onOpenMediaHub: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val hasSniffedMedia = detectedMediaCount > 0
   Surface(
     shape = RoundedCornerShape(16.dp),

@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SearchEngine
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import com.example.ui.theme.badgeAccentColor
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -53,7 +53,7 @@ fun OmniboxQuickBar(
   onCloseTray: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val engineListState = rememberLazyListState()
 

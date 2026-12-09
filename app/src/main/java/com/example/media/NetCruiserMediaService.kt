@@ -14,10 +14,10 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
-import com.example.VoltBrowserApp
+import com.example.NetCruiserApp
 import com.example.browser.MediaSniffer
 
-class VoltMediaService : MediaSessionService() {
+class NetCruiserMediaService : MediaSessionService() {
 
   private var mediaSession: MediaSession? = null
 
@@ -25,7 +25,7 @@ class VoltMediaService : MediaSessionService() {
   override fun onCreate() {
     super.onCreate()
 
-    val sharedOkHttp = (application as VoltBrowserApp).speedEngine.okHttpClient
+    val sharedOkHttp = (application as NetCruiserApp).speedEngine.okHttpClient
     val mediaOkHttp =
       sharedOkHttp
         .newBuilder()

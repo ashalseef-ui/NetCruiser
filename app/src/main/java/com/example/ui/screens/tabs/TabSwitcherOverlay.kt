@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrowserTabState
 import com.example.ui.components.extractHost
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -85,7 +85,7 @@ fun TabSwitcherOverlay(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   var filterMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Standard, 2 = Private
@@ -197,16 +197,24 @@ fun TabSwitcherOverlay(
                 1.dp,
                 if (selected) accent.copy(alpha = 0.65f) else voltColors.cardBorder,
               ),
-            modifier = Modifier.clip(RoundedCornerShape(100.dp)).clickable { filterMode = idx },
+            modifier =
+              Modifier.heightIn(min = 48.dp)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(100.dp))
+                .clickable { filterMode = idx },
           ) {
-            Text(
-              text = label,
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-              ),
-              color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            )
+            Box(
+              modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }

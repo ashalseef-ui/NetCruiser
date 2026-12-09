@@ -17,8 +17,6 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
-        <package android:name="com.instagram.android" />
-        <package android:name="com.facebook.katana" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="video/*" />
@@ -38,7 +36,7 @@
     </queries>
 
     <application
-        android:name=".VoltBrowserApp"
+        android:name=".NetCruiserApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -90,7 +88,7 @@
         </activity>
 
         <service
-            android:name=".media.VoltMediaService"
+            android:name=".media.NetCruiserMediaService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

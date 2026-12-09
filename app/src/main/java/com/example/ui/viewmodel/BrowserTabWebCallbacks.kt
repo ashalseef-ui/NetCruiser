@@ -58,6 +58,7 @@ internal class BrowserTabWebCallbacks(
         detectedMedia = emptyList(),
         isScanningMedia = false,
         httpsWarning = null,
+        hasLoginForm = false,
       )
     }
   }
@@ -93,6 +94,7 @@ internal class BrowserTabWebCallbacks(
         isAdBlockPausedForSite = isAdBlockPaused,
         siteJsEnabled = siteOverride?.jsEnabled ?: true,
         siteDesktopOverride = siteOverride?.desktopMode,
+        hasLoginForm = tab.hasLoginForm || isLikelyLoginUrl(url),
       )
     }
 
@@ -238,5 +240,22 @@ internal class BrowserTabWebCallbacks(
     if (tabId == activeTabProvider().id) {
       onContextMenuRequestedForActiveTab(target)
     }
+  }
+
+  override fun onLoginFormDetected(tabId: String, hasLoginForm: Boolean) {
+    updateTab(tabId) { tab ->
+      val next = hasLoginForm || isLikelyLoginUrl(tab.url)
+      if (tab.hasLoginForm == next) tab else tab.copy(hasLoginForm = next)
+    }
+  }
+
+  private fun isLikelyLoginUrl(url: String): Boolean {
+    if (url.isBlank()) return false
+    return LOGIN_URL_REGEX.containsMatchIn(url)
+  }
+
+  private companion object {
+    val LOGIN_URL_REGEX =
+      Regex("""/(?:login|signin|sign-in|log-in|auth|oauth|sso|account/login)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
   }
 }

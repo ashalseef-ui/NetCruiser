@@ -20,11 +20,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
-import com.example.VoltBrowserApp
+import com.example.NetCruiserApp
 import com.example.data.AppDatabase
 import com.example.data.BrowserRepository
 import com.example.data.DownloadStatus
-import com.example.data.VoltPreferences
+import com.example.data.NetCruiserPreferences
 import com.example.ui.components.formatBytes
 import java.io.File
 import java.io.IOException
@@ -67,12 +67,12 @@ class MediaDownloadWorker(
       return Result.success()
     }
 
-    val app = applicationContext as? VoltBrowserApp
+    val app = applicationContext as? NetCruiserApp
     val repository =
       app?.repository
         ?: BrowserRepository(
           AppDatabase.getInstance(applicationContext),
-          VoltPreferences(applicationContext),
+          NetCruiserPreferences(applicationContext),
         )
     val okHttpClient = app?.speedEngine?.okHttpClient ?: OkHttpClient()
 

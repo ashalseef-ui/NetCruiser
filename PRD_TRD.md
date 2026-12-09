@@ -1,7 +1,7 @@
 # NetCruiser — Product Requirements Document (PRD) & Technical Requirements Document (TRD)
 
-**Document Version:** 1.0  
-**Last Updated:** 2026-11-26  
+**Document Version:** 1.1  
+**Last Updated:** 2026-12-09  
 **Product Name:** NetCruiser  
 **Application ID:** `com.aistudio.voltbrowser.xkqvmw` (Namespace: `com.example`)  
 **Platform:** Android (Kotlin + Jetpack Compose, `minSdk 24`, `targetSdk 36`)  
@@ -12,11 +12,11 @@
 ## Part 1: Product Requirements Document (PRD)
 
 ### 1.1 Product Vision & Executive Summary
-**NetCruiser** is a privacy-first, high-speed Android web browser engineered for distraction-free browsing, native media extraction/playback, and built-in multi-layer network privacy—all wrapped in an architectural **Cyber Obsidian** (dark) and **Zen Light** (light) interface.
+**NetCruiser** is a privacy-first, high-speed Android web browser engineered for distraction-free browsing, native media extraction/playback, and built-in multi-layer network privacy—all wrapped in an architectural **Graphite Ember** (dark) and **Alabaster Paper** (light) interface.
 
-Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard & Web Proxy** network layer, an active-on-startup **uBlock Origin** content/cosmetic/scriptlet filter engine (`UBlockEngine`), strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
+Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-latency Chromium WebView engine with a native **Media3 (ExoPlayer + Transformer)** studio, an integrated **WireGuard & Web Proxy** network layer, an active-on-startup **NetCruiser AdBlocker** (`UBlockEngine`) with `Off` / `Standard` / `Strict` levels, strict **at-rest cryptographic protections**, and one-tap **Exit & Erase** session sanitization.
 
-> **Content Filtering:** NetCruiser uses a single unified **uBlock Origin**–compatible filtering engine (`com.example.browser.ublock`) enabled automatically at startup, parsing ABP/uBO filter lists (`assets/ublock/ublock_core_filters.txt` + custom My Filters rules), `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic hiding, and `##+js(...)` scriptlets. Bandwidth & privacy controls are complemented by **Lite Data Saver**, **HTTPS-Only Mode**, **Private Tab isolation**, and **Exit & Erase**.
+> **Content Filtering:** NetCruiser uses a single unified **uBlock Origin**–compatible filtering engine (`com.example.browser.ublock`) enabled automatically at startup (`Strict` by default), parsing ABP/uBO filter lists (`assets/ublock/ublock_core_filters.txt` + custom My Filters rules), `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic hiding, and `##+js(...)` scriptlets. Bandwidth & privacy controls are complemented by **Super Data Saver Mode**, **HTTPS-Only Mode**, **Private Tab isolation**, and **Exit & Erase**.
 
 ---
 
@@ -28,45 +28,44 @@ Unlike bloated browsers or third-party wrapper tools, NetCruiser combines a low-
 2. **Media Collectors & Streamers**
    - Automatically detect playable or downloadable video, audio, HLS (`.m3u8`), and DASH (`.mpd`) streams while browsing.
    - Watch streams inside an integrated **Cinema HUD** with background audio playback, notification media controls, and **Picture-in-Picture (PiP)**, or export them to device storage.
-3. **Bandwidth-Conscious & Power Users**
-   - Enable **Lite Data Saver** to skip heavy images and webfonts without breaking page layouts.
-   - Switch instantly among 12 privacy-oriented and mainstream search engines directly from the omnibox quick-bar or settings.
-   - Use edge swipe gestures, horizontal tab-bar swiping, Desktop Mode, and a quick Social Hub sidebar.
+- **Live Metrics & Bandwidth Users**
+   - Enable **Super Data Saver Mode** to skip heavy images and webfonts without breaking page layouts, with real measured transfer counters (`Requests Blocked`, `Session Transfer`).
+   - Switch instantly among 12 privacy-oriented and mainstream search engines directly from the omnibox quick-bar strip.
+   - Use edge swipe gestures, horizontal omnibox-handle tab swiping, global/per-site Desktop Mode, and contextual login autofill.
 
 ---
 
 ### 1.3 Functional Product Requirements
 
 #### FR-1: Multi-Tab Browsing & Workspace Deck (`Tab Deck`)
-- Users can create Standard and Private (Incognito) tabs, switch tabs from **Tab Deck** (filtered by `All`, `Standard`, or `Private`), swipe tabs to dismiss, or swipe horizontally on the bottom Tab button with a live tab-peek banner.
+- Users can create Standard and Private (Incognito) tabs, switch tabs from **Tab Deck** (filtered by `All`, `Standard`, or `Private` with 48dp touch targets), swipe tabs to dismiss, or swipe horizontally on the bottom Omnibox drag handle with a live tab-peek banner.
 - Long-pressing the Home button immediately opens a new Private Tab.
 - Window popups (`window.open` / `target="_blank"`) triggered by user gestures open safely as new tabs rather than being silently dropped.
 
 #### FR-2: Omnibox & Start Page (`Speed Dial`)
-- **Start Page:** Editorial `NetCruiser` header with live Session Data counter, quick Private Tab and Exit & Erase actions, a bespoke basalt-and-ember hero card with inline search + Tunnel status chip, a 3-tile real telemetry row (`AVG LOAD`, `DATA SAVED`, `HTTPS GUARD`), and a 3-column squircle Pinned Workspace grid.
-- **Floating Command Dock:** Rounded bottom dock housing the unified URL/search capsule (security indicator, search engine badge, URL input, Media Studio stream-count pill) and a 6-slot navigation row (`Back`, `Forward`, `Home`, `Tabs`, `Network & Tunnel`, `Menu`).
+- **Start Page:** Editorial `NetCruiser` header with live Session Data counter and Private Tab shortcut, a compact status card with layout-aware search hint (`Use the bar below` on phones / `Search above` on wide screens), Tunnel & AdBlocker status pills, a 2-tile real telemetry row (`AVG LOAD`, `HTTPS GUARD`), and a 3-column squircle Pinned Workspace grid rendering cached site favicons (`FaviconCache`) with monogram fallback. Adding a site supports **Pin current tab**, **From bookmarks**, or custom URL entry.
+- **Floating Command Dock:** Rounded bottom dock housing the unified URL/search capsule (security indicator, search engine badge, URL input, Media Studio stream-count pill on phones, contextual **Fill login** chip when login fields are detected) and a 6-slot navigation row (`Back`, `Forward`, `Home`, `Tabs`, `Network & Tunnel`, `Menu`).
 - **Quick Search Engine Strip:** Horizontal selector supporting 12 search engines (DuckDuckGo, Google, Brave Search, Mojeek, Marginalia Search, Yandex, Kagi, Qwant, Ecosia, SearXNG, YaCy, Wikipedia).
-- **Adaptive Form Factors:** Uses a `NavigationRail` on tablet/expanded screens and supports edge swipe Back/Forward overlays and Find-in-Page.
+- **Adaptive Form Factors:** Uses a `NavigationRail` on tablet/expanded screens (`>= 600dp`), hides the duplicate omnibox Media pill in favor of the rail Media destination, and supports edge swipe Back/Forward overlays and Find-in-Page.
 
-#### FR-3: Media Studio (Sniffer, Player & Downloader)
-- **Passive & DOM Sniffing:** Detects direct video/audio URLs (`mp4`, `webm`, `mkv`, `mp3`, `m4a`, etc.), HLS playlists (`.m3u8`), DASH manifests (`.mpd`), and classic playlists (`.m3u`, `.pls`, `.xspf`).
-- **Playback:** Integrated Media3 ExoPlayer overlay with seek controls, fullscreen mode, background audio service (`VoltMediaService`), mini-player bar, and Android Picture-in-Picture.
+#### FR-3: Media Studio (Sniffer, Cinema Player & Downloader)
+- **Passive & DOM Sniffing:** Detects direct video/audio URLs (`mp4`, `webm`, `mkv`, `mp3`, `m4a`, etc.), HLS playlists (`.m3u8`), DASH manifests (`.mpd`), and classic playlists (`.m3u`, `.pls`, `.xspf`). Media cards expose one primary action plus a `⋮` overflow menu, and **URL & Local** provides a single multi-select **Open Device Media** picker.
+- **Cinema Playback:** Integrated Media3 ExoPlayer overlay with touch gestures (brightness, volume, seek, 2x long-press boost, control lock), a first-run gesture hint overlay with a `?` chip to reopen it, layered Back handling (`Studio Sheet` -> `Gesture Hint` -> `Lock Hint` -> `Minimize`), background audio service (`NetCruiserMediaService`), mini-player bar, and Android Picture-in-Picture.
 - **Downloading:** Executes HTTP/S and adaptive downloads through a persistent `WorkManager` queue (`dataSync` foreground service) with up to 8 concurrent HTTP `Range` streams (`SegmentedDownloader` + `.segmeta` chunk checkpoints) for large range-capable files, single-stream `206 Partial Content` resume fallback, `data:` payload decoding, and Media3 `Transformer` `.mp4` remuxing for HLS/DASH streams.
-- **Site Media Compatibility Bypass:** Per-site toggle in Privacy & Security controls for sites requiring relaxed compatibility handling.
 
 #### FR-4: Network & Tunnel (`WireGuard` & `Web Proxy`)
 - **WireGuard VPN:** Supports experimental one-tap Cloudflare WARP registration as well as importing custom `.conf` profiles. Includes a browser-level **Kill Switch** ("Block traffic if VPN drops", off by default) that halts WebView network loads via a dead proxy override until recovery or user toggle, plus explicit UI guidance that system-level Always-on lockdown must be configured in Android Settings.
-- **Web Proxy Relays:** Scans public HTTP/HTTPS/SOCKS5 relay lists (e.g., GeoNode, ProxyScrape, TheSpeedX) with DE/IN priority filtering, latency/reachability probing, auto-failover, and custom authenticated proxy entry. Displays a mandatory security notice on first public relay connection and warns before sending plain-HTTP main-frame navigations through public relays.
+- **Web Proxy Relays:** Uses custom authenticated HTTP/SOCKS5 proxy entry as the primary proxy path. Public scraped proxy feeds (GeoNode, ProxyScrape, TheSpeedX) are **OFF by default** behind an explicit opt-in toggle and untrusted-traffic warning, with DE/IN priority filtering, latency/reachability probing, auto-failover, and plain-HTTP main-frame warnings.
 
 #### FR-5: Security, Site Permissions & Data Controls
 - **HTTPS-Only Mode:** Opt-in toggle (off by default) that upgrades `http://` main-frame requests to `https://` and presents an actionable fallback warning page ("Continue anyway") if HTTPS fails.
-- **Per-Site Controls & Permissions:** Persists per-host JavaScript execution and Desktop Mode overrides in Room (`site_settings`), plus interactive prompts for Camera, Microphone, and Geolocation with *Allow once*, *Allow for this site*, and *Deny* options. Private Tabs additionally activate `WindowManager.LayoutParams.FLAG_SECURE` to prevent recents thumbnails or screen captures and never persist grants beyond the session.
-- **Lite Data Saver:** Skips remote image and font fetches while returning a `200 OK` `1x1` transparent GIF for images so page layouts stay intact.
-- **Exit & Erase:** Terminates all tabs, downloads, media playback, and tunnels; clears WebView caches, cookies, WebStorage, temporary files, and database traces.
+- **Per-Site Controls & Permissions:** Persists per-host JavaScript execution, Media Compatibility Mode, and Desktop Mode overrides in Room (`site_settings`), plus interactive prompts for Camera, Microphone, and Geolocation with *Allow once*, *Allow for this site*, and *Deny* options. Private Tabs additionally activate `WindowManager.LayoutParams.FLAG_SECURE` to prevent recents thumbnails or screen captures and never persist grants beyond the session.
+- **Super Data Saver:** Skips remote image and font fetches while returning a `200 OK` `1x1` transparent GIF for images so page layouts stay intact.
+- **Exit & Erase:** Single consistent exit trigger in Menu / NavigationRail that terminates all tabs, downloads, media playback, and tunnels, and clears WebView caches, cached favicons, cookies, WebStorage, temporary files, and database traces.
 
-#### FR-6: Social Sidebar & Library/Settings
-- **Social Hub:** Edge-accessible sidebar showing quick web/app shortcuts for popular social platforms with installed-app detection and system autofill indicator.
-- **Engine & Appearance:** Grouped settings sheet for Bookmarks, Search Engines, Theme selection (**Graphite Ember** dark / **Alabaster Paper** light), Algorithmic Darkening, Desktop Mode, and Data Saver.
+#### FR-6: Split Quick-Actions Menu & Settings
+- **Browser Menu (`BrowserMenuSheet`):** Focused quick page actions (`New Private Tab`, `Forward`, `Bookmark`, `Pin to Start`, `Find in page`, `Desktop Site`, contextual `Fill login`, `Downloads`, `Settings`, `Exit & Erase`).
+- **Settings (`SettingsSheet`):** Dedicated sheet pairing **Super Data Saver Mode** and **Media Compatibility Mode**, global + per-site **Desktop Mode**, and **Graphite Ember** / **Alabaster Paper** appearance selection.
 
 ---
 
@@ -85,12 +84,12 @@ NetCruiser follows a modular **MVVM** architecture with unidirectional `StateFlo
 
 | Package | Key Components | Responsibility |
 | :--- | :--- | :--- |
-| `com.example` | `VoltBrowserApp`, `MainActivity` | Application bootstrap, async Chromium warmup, edge-to-edge Activity host, `FLAG_SECURE` Private-tab protection, PiP & intent handling |
-| `com.example.browser` | `VoltSpeedEngine`, `WebViewTabPool` + `webview/*`, `ublock/*` (`UBlockEngine`, `UBlockFilterParser`, `UBlockRuleSet`, `UBlockScriptlets`), `MediaSniffer`, `PlaylistResolver` + `media/*`, `MediaSnifferCoordinator`, `VoltDataSaver`, `DeviceTraceCleaner`, `SocialHubHelper`, `WebContextTargetResolver` | WebView lifecycle & LRU pooling, permission bridge, uBlock Origin rules/surrogates/scriptlets, Data Saver interception, JS bridge & playlist/DOM sniffers, social autofill helpers, trace erasure |
-| `com.example.data` | `AppDatabase`, `BrowserDaos`, `RoomEntities`, `BrowserRepository`, `VoltPreferences`, `SecureConfigCipher`, `BrowserModels` | Room SQLite persistence (`v3`), Jetpack DataStore preferences, AES-256-GCM Keystore encryption, domain models |
-| `com.example.media` | `MediaPlaybackManager`, `VoltMediaService`, `MediaDownloader` (`DownloadFileNaming`, `DownloadTransport`), `MediaDownloadWorker`, `SegmentedDownloader`, `AdaptiveStreamExporter`, `DataUrlDecoder`, `MediaExportHelper` | Media3 ExoPlayer playback, `MediaSessionService` foreground service, WorkManager download queue, 8-stream segmented HTTP Range downloader, Media3 `Transformer` export, MediaStore/SAF export |
+| `com.example` | `NetCruiserApp`, `MainActivity` | Application bootstrap, async Chromium warmup, edge-to-edge Activity host, `FLAG_SECURE` Private-tab protection, PiP & intent handling |
+| `com.example.browser` | `NetCruiserSpeedEngine`, `WebViewTabPool` + `webview/*`, `ublock/*` (`UBlockEngine`, `UBlockFilterParser`, `UBlockRuleSet`, `UBlockScriptlets`, `AdBlockLevel`), `FaviconCache`, `MediaSniffer`, `PlaylistResolver` + `media/*`, `MediaSnifferCoordinator`, `NetCruiserDataSaver`, `DeviceTraceCleaner`, `WebContextTargetResolver` | WebView lifecycle & LRU pooling, permission bridge, unified uBlock Origin rules/surrogates/scriptlets, favicon disk cache, Data Saver interception, JS bridge & playlist/DOM sniffers, trace erasure |
+| `com.example.data` | `AppDatabase`, `BrowserDaos`, `RoomEntities`, `BrowserRepository`, `NetCruiserPreferences`, `SecureConfigCipher`, `BrowserModels` | Room SQLite persistence (`v3`), Jetpack DataStore preferences, AES-256-GCM Keystore encryption, domain models |
+| `com.example.media` | `MediaPlaybackManager`, `NetCruiserMediaService`, `MediaDownloader` (`DownloadFileNaming`, `DownloadTransport`), `MediaDownloadWorker`, `SegmentedDownloader`, `AdaptiveStreamExporter`, `DataUrlDecoder`, `MediaExportHelper`, `ExternalMediaSupport` | Media3 ExoPlayer playback, `MediaSessionService` foreground service, WorkManager download queue, 8-stream segmented HTTP Range downloader, Media3 `Transformer` export, MediaStore/SAF export, inbound media intent handling |
 | `com.example.vpn` | `VpnProxyCoordinator` + `coordinator/*`, `WireGuardManager`, `PublicRelayManager` + `relay/*`, `VpnModels` | WireGuard `GoBackend` orchestration, Kill Switch enforcement, proxy relay discovery/probing |
-| `com.example.ui` | `BrowserViewModel` + `viewmodel/*`, `BrowserUiState`, `VoltBrowserScreen`, `BrowserSheetHost`, `BrowserNavigationRail`, `BrowserOverlays`, `ui/theme/*`, `ui/components/*`, `ui/screens/{home,tabs,media,vpn,security,settings,social,common}/*` | Feature-modular Jetpack Compose Material 3 UI, ViewModel action delegates, adaptive layouts, gesture & sheet overlays |
+| `com.example.ui` | `BrowserViewModel` + `viewmodel/*`, `BrowserUiState`, `NetCruiserScreen`, `BrowserSheetHost`, `BrowserNavigationRail`, `BrowserOverlays`, `ui/theme/*`, `ui/components/*`, `ui/screens/{home,tabs,media,vpn,security,settings,common}/*` | Feature-modular Jetpack Compose Material 3 UI (`NetCruiserTheme`, `NetCruiserTypography`, `NetCruiserShapes`), ViewModel action delegates, adaptive layouts, gesture & sheet overlays |
 
 ---
 
@@ -109,8 +108,8 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
 ### 2.3 Detailed Subsystem Specifications
 
 #### 2.3.1 Browser Engine & WebView Pool (`browser/`)
-- **Startup & Network Warmup (`VoltSpeedEngine`):**
-  - Calls `WebViewCompat.startUpWebView(...)` off the main thread in `VoltBrowserApp.onCreate()`.
+- **Startup & Network Warmup (`NetCruiserSpeedEngine`):**
+  - Calls `WebViewCompat.startUpWebView(...)` off the main thread in `NetCruiserApp.onCreate()`.
   - Maintains a shared `OkHttpClient` backed by a `ProxySelector` bound to `activeProxyRef` and `activeProxyAuthRef` (excluding `127.0.0.1`/`localhost`) and a 16-connection HTTP/2 + HTTP/1.1 pool.
   - Prewarms non-proxied target origins via `InetAddress.getByName` and `HEAD https://<host>/` (bounded to `256` hosts).
 - **WebView Settings (`configureWebViewSettings`):**
@@ -123,10 +122,12 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - Handles `onCreateWindow` popups by resolving `resultMsg.obj as WebView.WebViewTransport`, honoring `request?.hasGesture()`, instantiating the new tab's `WebView`, and calling `resultMsg.sendToTarget()`.
 - **JS Bridge Hardening (`WebViewTabPool` & `MediaSniffer`):**
   - Prefers `WebViewCompat.addWebMessageListener(webView, "VoltMediaChannel", setOf("*"), ...)` gated by `WebViewFeature.WEB_MESSAGE_LISTENER`, falling back to `addJavascriptInterface(jsBridge, "VoltMediaBridge")` only on older WebView implementations.
-  - Caps incoming JSON message payload length and item count inside `VoltMediaJsBridge` to mitigate DOM/bridge flooding.
-- **Lite Data Saver (`VoltDataSaver`):**
+  - Caps incoming JSON message payload length and item count inside `NetCruiserMediaJsBridge` to mitigate DOM/bridge flooding.
+- **Data Saver (`NetCruiserDataSaver`):**
   - Evaluates both URL extension (`png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`; `woff`, `woff2`, `ttf`, `otf`, `eot`) and HTTP `Accept` headers (`image/`, `font/`).
   - Returns an HTTP `200 OK` `image/gif` `1x1` transparent `ByteArrayInputStream` (`TRANSPARENT_GIF_BYTES`) for images and an empty `404` `text/plain` response for fonts.
+- **Favicon Caching (`FaviconCache`):**
+  - Captures non-incognito WebView `onReceivedIcon` bitmaps into `cacheDir/favicons/<host>.png` (capped at 96px) for Start Page tiles, with monogram fallback when absent or Data Saver is enabled.
 
 #### 2.3.2 Security, Encryption & Site Controls
 - **At-Rest Config Encryption (`SecureConfigCipher`):**
@@ -152,11 +153,11 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - `downloads`: `id` (PK), `url`, `fileName`, `localPath`, `mimeType`, `downloadedBytes`, `totalBytes`, `status`, `createdAt`.
   - `site_permissions`: composite PK `(host, permissionType)`, `granted`, `updatedAt`.
   - `site_settings`: `host` (PK), `jsEnabled`, `desktopMode`, `updatedAt`.
-- **DataStore (`VoltPreferences`):**
-  - Persists boolean feature flags, theme mode, search engine, proxy failover/launch flags, encrypted WireGuard configs, decrypt-failure flags, and cumulative session telemetry.
+- **DataStore (`NetCruiserPreferences`):**
+  - Persists protection level (`adBlockLevel` with migration from legacy per-solution toggles), first-run player gesture hint state (`hasSeenPlayerGestureHint`), public proxy opt-in (`publicScrapedProxiesEnabled`), theme mode, search engine, proxy failover/launch flags, encrypted WireGuard configs, decrypt-failure flags, and cumulative session telemetry.
 
 #### 2.3.4 Media Playback & Download Pipeline (`media/`)
-- **Playback:** `MediaPlaybackManager` binds `ExoPlayer` configured with `OkHttpDataSource.Factory` (injecting per-stream `Referer`, `Origin`, and `User-Agent` from `MediaSniffer.registerPlaybackContext`), attaches to `VoltMediaService` (`foregroundServiceType="mediaPlayback"`), and updates Android 12+ `PictureInPictureParams.setAutoEnterEnabled` in `MainActivity`.
+- **Playback:** `MediaPlaybackManager` binds `ExoPlayer` configured with `OkHttpDataSource.Factory` (injecting per-stream `Referer`, `Origin`, and `User-Agent` from `MediaSniffer.registerPlaybackContext`), attaches to `NetCruiserMediaService` (`foregroundServiceType="mediaPlayback"`), and updates Android 12+ `PictureInPictureParams.setAutoEnterEnabled` in `MainActivity`.
 - **Downloading (`MediaDownloader`, `MediaDownloadWorker`, `SegmentedDownloader`, `AdaptiveStreamExporter`):**
   - HTTP/S downloads enqueue into `WorkManager` (`MediaDownloadWorker`, `NetworkType.CONNECTED`, `FOREGROUND_SERVICE_TYPE_DATA_SYNC`) for background survival and automatic backoff retries across interruptions.
   - Range-capable files (`Accept-Ranges: bytes` / `206` probe, `>= 1 MB`) split across up to **8 parallel HTTP `Range` connections** writing disjoint offsets into `RandomAccessFile` with sibling `.segmeta` JSON checkpoints so interrupted chunks resume precisely without re-fetching completed segments; non-range servers fall back cleanly to single-stream `Range: bytes=<offset>-` transfers and export via `MediaExportHelper` (`MediaStore` / SAF / `FileProvider`).
@@ -169,7 +170,7 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - `buildWarpConfigString()` enforces `AllowedIPs = 0.0.0.0/0, ::/0` to prevent IPv6 tunnel bypass leaks.
   - Exposes `tunnelUpFlow` observed by `VpnProxyCoordinator`; unexpected drops while `wireGuardKillSwitchEnabled == true` engage WebView load stopping and a dead local proxy override via `androidx.webkit.ProxyController`, updating `isKillSwitchTripped`.
 - **Public & Private Proxy Relays (`PublicRelayManager`):**
-  - Aggregates and probes HTTP/SOCKS5 candidates concurrently, supports authenticated private proxies (`username`/`password`), and coordinates `ProxyController` + `VoltSpeedEngine.setActiveProxy(...)`.
+  - Supports authenticated private proxies (`username`/`password`) and optional user-enabled public HTTP/SOCKS5 candidate probing, coordinating `ProxyController` + `NetCruiserSpeedEngine.setActiveProxy(...)`.
 
 #### 2.3.6 Design System & UI/UX Architecture (`ui/`)
 - **Color Palettes (`ui/theme/Color.kt`, `Theme.kt`):**
@@ -180,15 +181,15 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - `ManropeFontFamily` for titles & readable body copy.
   - `JetBrainsMonoFontFamily` for technical telemetry, URLs, badges, and micro-labels.
 - **Visual Assets (`res/drawable/`):**
-  - Custom generated assets: `img_speed_dial_hero.jpg` (Start Page basalt-and-coral prism hero) and `img_media_vault_empty.jpg` (Media Studio empty-state illustration).
+  - Custom generated Media Studio empty-state artwork (`img_media_vault_empty.jpg`).
 
 ---
 
 ### 2.4 Build, Release, CI & Test Verification
 - **Release Optimization & ProGuard (`app/build.gradle.kts`, `app/proguard-rules.pro`):**
-  - `release` build enables `isMinifyEnabled = true` with keep rules preserving `@JavascriptInterface` (`VoltMediaJsBridge`), Room (`* extends androidx.room.RoomDatabase`), WireGuard Go/JNI bindings (`com.wireguard.**`), and Media3 (`androidx.media3.**`).
+  - `release` build enables `isMinifyEnabled = true` with keep rules preserving `@JavascriptInterface` (`NetCruiserMediaJsBridge`), Room (`* extends androidx.room.RoomDatabase`), WireGuard Go/JNI bindings (`com.wireguard.**`), and Media3 (`androidx.media3.**`).
   - Signing configs (`release` and `debugConfig`) are preserved for AI Studio APK/AAB pipelines.
 - **Continuous Integration (`.github/workflows/android.yml`):**
   - Runs on `push` and `pull_request` to `main`/`master` using Temurin JDK 17 (`gradle/actions/setup-gradle@v4`), executing `./gradlew :app:testDebugUnitTest :app:lintDebug`.
 - **Automated Test Suite (`app/src/test/java/com/example/`):**
-  - Covers `MediaSniffer` stream classification, `VoltSpeedEngine` URL/search normalization and UA substitution, `PublicRelayManager` feed parsing, `VoltDataSaver` image/font detection and 1x1 GIF responses, `SecureConfigCipher` AES-GCM encryption/decryption roundtrips and failure semantics, `WireGuardManager` IPv4+IPv6 `AllowedIPs` validation, and `Formatters`.
+  - Covers `MediaSniffer` stream classification, `NetCruiserSpeedEngine` URL/search normalization and UA substitution, `PublicRelayManager` feed parsing, `NetCruiserDataSaver` image/font detection and 1x1 GIF responses, `FaviconCache` host normalization/caching, `SecureConfigCipher` AES-GCM encryption/decryption roundtrips and failure semantics, `WireGuardManager` IPv4+IPv6 `AllowedIPs` validation, and `Formatters`.

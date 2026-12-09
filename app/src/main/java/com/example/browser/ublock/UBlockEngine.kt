@@ -20,8 +20,6 @@ import kotlinx.coroutines.launch
  */
 object UBlockEngine {
 
-  const val ESTIMATED_BYTES_PER_BLOCKED_REQUEST = 52_000L
-
   data class BlockDecision(
     val blocked: Boolean,
     val rule: String? = null,
@@ -77,6 +75,19 @@ object UBlockEngine {
       catalogCountsBySolution = catalogCounts
       compiledRuleSet = compileFromLocked(loaded, activeSolutions, customFilterLines)
     }
+  }
+
+  fun updateProtectionLevel(
+    level: AdBlockLevel,
+    rawCustomRules: String = customFilterLines.joinToString("\n"),
+  ) {
+    val active = level.activeSolutions()
+    updateConfiguration(
+      ublockOriginEnabled = AdBlockSolution.UBLOCK_ORIGIN in active,
+      ghosteryEnabled = AdBlockSolution.GHOSTERY in active,
+      adblockEnabled = AdBlockSolution.ADBLOCK in active,
+      rawCustomRules = rawCustomRules,
+    )
   }
 
   fun updateConfiguration(

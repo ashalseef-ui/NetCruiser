@@ -1,6 +1,6 @@
 package com.example.vpn.coordinator
 
-import com.example.browser.VoltSpeedEngine
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.vpn.PublicRelayManager
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 internal class WireGuardTunnelController(
   private val repository: BrowserRepository,
-  private val speedEngine: VoltSpeedEngine,
+  private val speedEngine: NetCruiserSpeedEngine,
   private val relayManager: PublicRelayManager,
   private val wireGuardManager: WireGuardManager,
   private val scope: CoroutineScope,

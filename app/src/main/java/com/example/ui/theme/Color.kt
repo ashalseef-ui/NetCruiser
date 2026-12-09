@@ -41,7 +41,7 @@ val AlabasterIris = Color(0xFF7C3AED)
 val AlabasterCrimson = Color(0xFFDC2626)
 
 @Immutable
-data class VoltExtendedColors(
+data class NetCruiserExtendedColors(
   val themeMode: AppThemeMode,
   val isLightTheme: Boolean,
   val brandAccent: Color,
@@ -60,7 +60,7 @@ data class VoltExtendedColors(
 )
 
 val GraphiteExtendedColors =
-  VoltExtendedColors(
+  NetCruiserExtendedColors(
     themeMode = AppThemeMode.CYBER_OBSIDIAN,
     isLightTheme = false,
     brandAccent = EmberCoral,
@@ -79,7 +79,7 @@ val GraphiteExtendedColors =
   )
 
 val AlabasterExtendedColors =
-  VoltExtendedColors(
+  NetCruiserExtendedColors(
     themeMode = AppThemeMode.ZEN_LIGHT,
     isLightTheme = true,
     brandAccent = AlabasterCoral,
@@ -97,7 +97,7 @@ val AlabasterExtendedColors =
     pillBorder = AlabasterBorder,
   )
 
-val LocalVoltColors = staticCompositionLocalOf { GraphiteExtendedColors }
+val LocalNetCruiserColors = staticCompositionLocalOf { GraphiteExtendedColors }
 
 fun SearchEngine.badgeAccentColor(isLightTheme: Boolean): Color =
   when {

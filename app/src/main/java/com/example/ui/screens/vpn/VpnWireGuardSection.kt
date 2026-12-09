@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BrowserSettings
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import com.example.vpn.VpnTunnelState
 import com.example.vpn.WireGuardManager
 import com.example.vpn.WireGuardMode
@@ -80,7 +80,7 @@ internal fun VpnWireGuardSectionCard(
   onResetKillSwitch: () -> Unit,
 ) {
   val context = LocalContext.current
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   Surface(
     shape = RoundedCornerShape(20.dp),

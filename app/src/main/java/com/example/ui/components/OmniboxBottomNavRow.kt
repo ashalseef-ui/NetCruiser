@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Public
@@ -45,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrowserTabState
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import kotlin.math.abs
 
 /** Top gesture drag pill handle for the phone bottom omnibox deck. */
@@ -61,7 +62,7 @@ internal fun OmniboxDragHandle(
   onOpenTabs: () -> Unit,
   onDismissTrayAndFocus: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
   val latestOnSwipeRight by rememberUpdatedState(onSwipeRight)
   val latestOnOpenTabs by rememberUpdatedState(onOpenTabs)
@@ -69,7 +70,7 @@ internal fun OmniboxDragHandle(
   Box(
     modifier =
       Modifier.fillMaxWidth()
-        .height(18.dp)
+        .height(48.dp)
         .pointerInput(tabCount) {
           var sumX = 0f
           var sumY = 0f
@@ -133,7 +134,7 @@ internal fun OmniboxTabPeekBanner(
   previousTabTitle: String,
   nextTabTitle: String,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   AnimatedVisibility(visible = visible) {
     val isSwipingNext = tabSwipeDragX < 0f
     val peekTitle =
@@ -162,22 +163,24 @@ internal fun OmniboxTabPeekBanner(
   }
 }
 
-/** 5-slot ergonomic bottom action bar (Back, Home, Tabs counter, Network, Menu). */
+/** 6-slot ergonomic bottom action bar (Back, Forward, Home, Tabs counter, Network, Menu). */
 @Composable
 internal fun OmniboxBottomNavRow(
   tab: BrowserTabState,
   tabCount: Int,
   isVpnActive: Boolean,
   onBack: () -> Unit,
+  onForward: () -> Unit,
   onHome: () -> Unit,
   onOpenTabs: () -> Unit,
   onOpenVpnSheet: () -> Unit,
   onOpenMenu: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
+  val canGoForward = tab.canGoForward || (tab.isSpeedDial && tab.url.isNotBlank())
 
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
     horizontalArrangement = Arrangement.SpaceEvenly,
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -191,6 +194,20 @@ internal fun OmniboxBottomNavRow(
         contentDescription = stringResource(R.string.cd_back),
         tint =
           if (!tab.isSpeedDial) MaterialTheme.colorScheme.onSurface
+          else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+      )
+    }
+
+    IconButton(
+      onClick = onForward,
+      enabled = canGoForward,
+      modifier = Modifier.weight(1f).testTag("nav_forward_button"),
+    ) {
+      Icon(
+        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+        contentDescription = stringResource(R.string.cd_forward),
+        tint =
+          if (canGoForward) MaterialTheme.colorScheme.onSurface
           else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
       )
     }

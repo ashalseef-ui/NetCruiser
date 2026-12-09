@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BrowserSettings
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
 import com.example.vpn.VpnTunnelState
@@ -77,14 +77,14 @@ fun FreePublicVpnSheet(
   onDisconnectRelay: () -> Unit,
   onToggleAutoProxyFailover: (Boolean) -> Unit,
   onToggleAutoProxyOnLaunch: (Boolean) -> Unit,
-  onConfirmPublicProxyWarning: () -> Unit,
+  onSetPublicProxiesOptIn: (Boolean) -> Unit,
   onSelectProtocolFilter: (ProxyProtocolFilter) -> Unit,
   onSelectCountryFilter: (String) -> Unit,
   onConnectCustomProxy: (String, String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   var showWireGuardDetails by remember {
@@ -103,13 +103,13 @@ fun FreePublicVpnSheet(
   }
 
   var showProxyDetails by remember { mutableStateOf(state.isAutoProxyActive) }
-  var showCustomProxyInput by remember { mutableStateOf(false) }
+  var showCustomProxyInput by remember { mutableStateOf(true) }
   var customProxyText by remember { mutableStateOf("") }
   var customProxyProtocol by remember { mutableStateOf("HTTP") }
   var pendingPublicProxyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
   val runWithPublicProxyWarning: (() -> Unit) -> Unit = { action ->
-    if (settings.hasSeenPublicProxyWarning) {
+    if (settings.publicScrapedProxiesEnabled && settings.hasSeenPublicProxyWarning) {
       action()
     } else {
       pendingPublicProxyAction = action
@@ -236,13 +236,17 @@ fun FreePublicVpnSheet(
           onDisconnectRelay = onDisconnectRelay,
           onToggleAutoProxyFailover = onToggleAutoProxyFailover,
           onToggleAutoProxyOnLaunch = onToggleAutoProxyOnLaunch,
+          onSetPublicProxiesOptIn = onSetPublicProxiesOptIn,
+          onRequestEnablePublicProxies = {
+            pendingPublicProxyAction = {}
+          },
           onSelectProtocolFilter = onSelectProtocolFilter,
           onSelectCountryFilter = onSelectCountryFilter,
           runWithPublicProxyWarning = runWithPublicProxyWarning,
         )
       }
 
-      if (showProxyDetails && filteredRelays.isNotEmpty()) {
+      if (showProxyDetails && settings.publicScrapedProxiesEnabled && filteredRelays.isNotEmpty()) {
         proxyRelayItems(
           relays = filteredRelays,
           state = state,
@@ -266,25 +270,25 @@ fun FreePublicVpnSheet(
           tint = voltColors.amberAccent,
         )
       },
-      title = { Text("Public Proxy Security Notice") },
+      title = { Text("Enable Public Proxies?") },
       text = {
         Text(
           text =
-            "Free public proxies (ProxyScrape, GeoNode, and public lists) are run by unknown third parties. Plain HTTP traffic can be read or altered by the proxy operator.\n\nUse HTTPS websites or WireGuard VPN for sensitive browsing. NetCruiser will also warn before opening plain HTTP pages over a public relay.",
+            "Public proxies are unencrypted and untrusted. Do not use for logins or payments.\n\nUse WireGuard or your own trusted proxy for sensitive browsing.",
           style = MaterialTheme.typography.bodyMedium,
         )
       },
       confirmButton = {
         Button(
           onClick = {
-            onConfirmPublicProxyWarning()
+            onSetPublicProxiesOptIn(true)
             val pending = actionToRun
             pendingPublicProxyAction = null
             pending()
           },
           modifier = Modifier.testTag("confirm_public_proxy_warning_button"),
         ) {
-          Text("Understand & Connect")
+          Text("Enable Anyway")
         }
       },
       dismissButton = {
@@ -301,7 +305,7 @@ fun FreePublicVpnSheet(
 
 @Composable
 internal fun VpnStatusBanner(state: VpnTunnelState) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val bannerTint =
     if (state.isAnyProtectionActive) voltColors.emeraldShield else voltColors.brandAccent
   Surface(

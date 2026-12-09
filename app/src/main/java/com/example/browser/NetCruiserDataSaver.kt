@@ -5,7 +5,7 @@ import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
 import java.util.Locale
 
-object VoltDataSaver {
+object NetCruiserDataSaver {
 
   private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "avif", "bmp", "ico", "cur")
   private val fontExtensions = setOf("woff", "woff2", "ttf", "otf", "eot")

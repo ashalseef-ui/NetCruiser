@@ -3,6 +3,7 @@ package com.example.ui.screens.security
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,9 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,53 +40,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.browser.ublock.AdBlockSolution
+import com.example.browser.ublock.AdBlockLevel
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
- * Multi-solution NetCruiser AdBlocker card combining uBlock Origin, Ghostery, and Adblock
- * (all enabled on startup and independently toggleable), plus an expandable My Filters editor.
+ * Unified NetCruiser Shield card exposing a single protection level selector (Off / Standard /
+ * Strict) and a collapsed Advanced section for custom filter rules.
  */
 @Composable
 internal fun UBlockShieldCard(
   tab: BrowserTabState,
   siteHost: String,
   settings: BrowserSettings,
-  onToggleUBlock: (Boolean) -> Unit,
-  onToggleSolution: (AdBlockSolution, Boolean) -> Unit,
+  onSelectLevel: (AdBlockLevel) -> Unit,
   onSaveCustomFilters: (String) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
-  val isAdShieldActive =
-    settings.ublockEnabled &&
-      !tab.isAdBlockPausedForSite &&
-      (settings.activeAdBlockSolutionsCount > 0 || settings.ublockCustomFilters.isNotBlank())
+  val voltColors = LocalNetCruiserColors.current
+  val isAdShieldActive = settings.ublockEnabled && !tab.isAdBlockPausedForSite
   val stats =
-    remember(
-      settings.ublockCustomFilters,
-      settings.ublockEnabled,
-      settings.ublockOriginSolutionEnabled,
-      settings.ghosterySolutionEnabled,
-      settings.adblockSolutionEnabled,
-    ) {
+    remember(settings.ublockCustomFilters, settings.adBlockLevel) {
       UBlockEngine.getStats()
     }
-  var showEngineDetails by rememberSaveable { mutableStateOf(false) }
-  var showCustomEditor by rememberSaveable { mutableStateOf(false) }
+  var showAdvanced by rememberSaveable { mutableStateOf(false) }
   var customText by remember(settings.ublockCustomFilters) { mutableStateOf(settings.ublockCustomFilters) }
 
   val shieldCardTint =
     when {
-      !settings.ublockEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+      settings.adBlockLevel == AdBlockLevel.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
       tab.isAdBlockPausedForSite -> voltColors.amberAccent
-      settings.activeAdBlockSolutionsCount == 0 && stats.customRules == 0 -> voltColors.amberAccent
       else -> voltColors.emeraldShield
     }
 
@@ -131,11 +122,11 @@ internal fun UBlockShieldCard(
           Text(
             text =
               when {
-                !settings.ublockEnabled -> "Ad & tracker blocking is turned off"
+                settings.adBlockLevel == AdBlockLevel.OFF -> settings.adBlockLevel.summary
                 tab.isAdBlockPausedForSite && !tab.isSpeedDial ->
                   "Paused on $siteHost • ${settings.cumulativeTrackersBlocked} total blocked"
                 else ->
-                  "Active (${stats.totalRules} rules • ${settings.activeAdBlockSolutionsCount}/3 engines)"
+                  "${settings.adBlockLevel.displayName} • ${stats.totalRules} active rules"
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -143,45 +134,84 @@ internal fun UBlockShieldCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        Switch(
-          checked = settings.ublockEnabled,
-          onCheckedChange = onToggleUBlock,
-          modifier = Modifier.testTag("ublock_power_switch"),
+      }
+
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = voltColors.omniboxSurface,
+        border = BorderStroke(1.dp, voltColors.cardBorder),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(4.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          AdBlockLevel.entries.forEach { level ->
+            val selected = settings.adBlockLevel == level
+            val activeColor =
+              if (level == AdBlockLevel.OFF) MaterialTheme.colorScheme.onSurfaceVariant
+              else voltColors.emeraldShield
+            val pillShape = RoundedCornerShape(10.dp)
+            Surface(
+              shape = pillShape,
+              color = if (selected) activeColor.copy(alpha = 0.18f) else Color.Transparent,
+              border =
+                if (selected) BorderStroke(1.dp, activeColor.copy(alpha = 0.5f))
+                else null,
+              modifier =
+                Modifier.weight(1f)
+                  .heightIn(min = 48.dp)
+                  .minimumInteractiveComponentSize()
+                  .clip(pillShape)
+                  .clickable { onSelectLevel(level) }
+                  .testTag("adblock_level_${level.name.lowercase()}"),
+            ) {
+              Box(
+                modifier = Modifier.heightIn(min = 48.dp).padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = level.displayName,
+                  style =
+                    MaterialTheme.typography.labelLarge.copy(
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                  color =
+                    if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      Text(
+        text = settings.adBlockLevel.summary,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      TextButton(
+        onClick = { showAdvanced = !showAdvanced },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ublock_advanced_toggle"),
+      ) {
+        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text =
+            if (stats.customRules > 0) "Advanced (${stats.customRules} custom)"
+            else "Advanced",
+          modifier = Modifier.weight(1f),
+        )
+        Icon(
+          imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
         )
       }
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TextButton(
-          onClick = { showEngineDetails = !showEngineDetails },
-          modifier = Modifier.testTag("ublock_engines_toggle"),
-        ) {
-          Icon(
-            imageVector = if (showEngineDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(if (showEngineDetails) "Hide Engines" else "Filter Engines (${settings.activeAdBlockSolutionsCount}/3)")
-        }
-        TextButton(
-          onClick = { showCustomEditor = !showCustomEditor },
-          modifier = Modifier.testTag("ublock_custom_filters_toggle"),
-        ) {
-          Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(
-            if (showCustomEditor) "Hide Rules"
-            else if (stats.customRules > 0) "My Filters (${stats.customRules})"
-            else "My Filters"
-          )
-        }
-      }
-
-      AnimatedVisibility(visible = showEngineDetails) {
+      AnimatedVisibility(visible = showAdvanced) {
         Column(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,50 +225,10 @@ internal fun UBlockShieldCard(
             RuleStatBadge(label = "${stats.scriptletRules} Scriptlets", modifier = Modifier.weight(1f))
           }
 
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            SolutionToggleCard(
-              solution = AdBlockSolution.UBLOCK_ORIGIN,
-              checked = settings.ublockOriginSolutionEnabled,
-              masterEnabled = settings.ublockEnabled,
-              activeRuleCount = stats.ublockOriginRules,
-              catalogRuleCount = stats.catalogUblockRules,
-              testTag = "solution_switch_ublock_origin",
-              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.UBLOCK_ORIGIN, enabled) },
-            )
-            SolutionToggleCard(
-              solution = AdBlockSolution.GHOSTERY,
-              checked = settings.ghosterySolutionEnabled,
-              masterEnabled = settings.ublockEnabled,
-              activeRuleCount = stats.ghosteryRules,
-              catalogRuleCount = stats.catalogGhosteryRules,
-              testTag = "solution_switch_ghostery",
-              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.GHOSTERY, enabled) },
-            )
-            SolutionToggleCard(
-              solution = AdBlockSolution.ADBLOCK,
-              checked = settings.adblockSolutionEnabled,
-              masterEnabled = settings.ublockEnabled,
-              activeRuleCount = stats.adblockRules,
-              catalogRuleCount = stats.catalogAdblockRules,
-              testTag = "solution_switch_adblock",
-              onCheckedChange = { enabled -> onToggleSolution(AdBlockSolution.ADBLOCK, enabled) },
-            )
-          }
-        }
-      }
-
-      AnimatedVisibility(visible = showCustomEditor) {
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
           OutlinedTextField(
             value = customText,
             onValueChange = { customText = it },
-            label = { Text("Custom AdBlocker Rules (uBO / ABP Syntax)") },
+            label = { Text("Custom Filter Rules (uBO / ABP Syntax)") },
             placeholder = { Text("||ads.example.com^\n@@||trusted.example.com^\nexample.com##.promo-banner") },
             minLines = 3,
             maxLines = 6,
@@ -253,7 +243,7 @@ internal fun UBlockShieldCard(
               onClick = {
                 customText = ""
                 onSaveCustomFilters("")
-                showCustomEditor = false
+                showAdvanced = false
               },
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.weight(1f).height(48.dp),
@@ -263,7 +253,7 @@ internal fun UBlockShieldCard(
             Button(
               onClick = {
                 onSaveCustomFilters(customText)
-                showCustomEditor = false
+                showAdvanced = false
               },
               shape = RoundedCornerShape(12.dp),
               colors =
@@ -283,92 +273,8 @@ internal fun UBlockShieldCard(
 }
 
 @Composable
-private fun SolutionToggleCard(
-  solution: AdBlockSolution,
-  checked: Boolean,
-  masterEnabled: Boolean,
-  activeRuleCount: Int,
-  catalogRuleCount: Int,
-  testTag: String,
-  onCheckedChange: (Boolean) -> Unit,
-) {
-  val voltColors = LocalVoltColors.current
-  val isRunning = masterEnabled && checked
-  val countLabel =
-    when {
-      isRunning && activeRuleCount > 0 -> "$activeRuleCount rules"
-      catalogRuleCount > 0 -> "$catalogRuleCount rules"
-      else -> ""
-    }
-
-  Surface(
-    shape = RoundedCornerShape(14.dp),
-    color = voltColors.omniboxSurface,
-    border =
-      BorderStroke(
-        1.dp,
-        if (isRunning) voltColors.emeraldShield.copy(alpha = 0.35f) else voltColors.cardBorder,
-      ),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = solution.displayName,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color =
-              if (isRunning) MaterialTheme.colorScheme.onSurface
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          if (countLabel.isNotEmpty()) {
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color =
-                if (isRunning) voltColors.emeraldShield.copy(alpha = 0.14f)
-                else voltColors.cardSurface,
-            ) {
-              Text(
-                text = countLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color =
-                  if (isRunning) voltColors.emeraldShield
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
-          }
-        }
-        Text(
-          text = solution.focusSummary,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      Switch(
-        checked = checked,
-        enabled = masterEnabled,
-        onCheckedChange = onCheckedChange,
-        modifier = Modifier.testTag(testTag),
-      )
-    }
-  }
-}
-
-@Composable
 private fun RuleStatBadge(label: String, modifier: Modifier = Modifier) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
     color = voltColors.omniboxSurface,

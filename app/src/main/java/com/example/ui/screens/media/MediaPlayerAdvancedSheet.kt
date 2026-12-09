@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.media.MediaPlayerUiState
 import com.example.media.SelectableTrackOption
 import com.example.ui.components.formatDurationMs
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import java.util.Locale
 
 private val allSpeedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
@@ -75,7 +75,7 @@ internal fun PlayerAdvancedControlSheet(
   onSelectQueueIndex: (Int) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   Box(
     modifier =
@@ -358,7 +358,7 @@ internal fun PlayerAdvancedControlSheet(
 
 @Composable
 private fun SectionHeader(icon: ImageVector, title: String) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -384,7 +384,7 @@ private fun StudioChoiceChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
     color = if (selected) voltColors.brandAccent else Color.White.copy(alpha = 0.12f),

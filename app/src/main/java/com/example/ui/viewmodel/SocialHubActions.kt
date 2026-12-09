@@ -1,7 +1,11 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
-import com.example.browser.SocialHubHelper
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.view.autofill.AutofillManager
+import androidx.core.net.toUri
 import com.example.browser.WebViewTabPool
 import com.example.data.BrowserTabState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,13 +20,13 @@ internal class SocialHubActions(
   private val onShowMessage: (String) -> Unit,
 ) {
   fun refreshSocialAppStates() {
-    hasSystemAutofill.value = SocialHubHelper.isAutofillEnabled(app)
+    hasSystemAutofill.value = isSystemAutofillEnabled(app)
   }
 
   fun triggerSocialAutofill() {
     val tab = activeTabProvider()
     if (tab.isSpeedDial) {
-      onShowMessage("Open a website login page first, then tap Autofill Login")
+      onShowMessage("Open a website login page first, then tap Fill login")
       return
     }
     refreshSocialAppStates()
@@ -38,8 +42,38 @@ internal class SocialHubActions(
   }
 
   fun openDeviceAutofillSettings() {
-    if (!SocialHubHelper.openAutofillSettings(app)) {
+    if (!openSystemAutofillSettings(app)) {
       onShowMessage("Open Android Settings > Passwords & accounts to enable Autofill")
     }
+  }
+
+  private fun isSystemAutofillEnabled(app: Application): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    return runCatching {
+      val manager = app.getSystemService(AutofillManager::class.java)
+      manager != null && manager.isEnabled && manager.hasEnabledAutofillServices()
+    }.getOrDefault(false)
+  }
+
+  private fun openSystemAutofillSettings(app: Application): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val opened =
+        runCatching {
+          val intent =
+            Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
+              data = "package:${app.packageName}".toUri()
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+          app.startActivity(intent)
+          true
+        }.getOrDefault(false)
+      if (opened) return true
+    }
+    return runCatching {
+      app.startActivity(
+        Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+      true
+    }.getOrDefault(false)
   }
 }

@@ -14,7 +14,7 @@ val ManropeFontFamily = FontFamily(Font(R.font.manrope, FontWeight.Normal))
 
 val JetBrainsMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
-val VoltTypography =
+val NetCruiserTypography =
   Typography(
     displaySmall =
       TextStyle(

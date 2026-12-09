@@ -3,7 +3,7 @@ package com.example.vpn
 import android.app.Application
 import android.content.Intent
 import android.net.VpnService
-import com.example.browser.VoltSpeedEngine
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 class VpnProxyCoordinator(
   private val app: Application,
   private val repository: BrowserRepository,
-  private val speedEngine: VoltSpeedEngine,
+  private val speedEngine: NetCruiserSpeedEngine,
   private val scope: CoroutineScope,
   private val settingsFlow: StateFlow<BrowserSettings>,
   private val activeTabProvider: () -> BrowserTabState,
@@ -113,7 +113,10 @@ class VpnProxyCoordinator(
       }
     }
 
-    if (!startedWireGuardOnBoot && initialSettings.autoProxyOnLaunchEnabled) {
+    if (!startedWireGuardOnBoot &&
+      initialSettings.publicScrapedProxiesEnabled &&
+      initialSettings.autoProxyOnLaunchEnabled
+    ) {
       autoConnectFastestRelay(fastStartup = true)
     }
   }
@@ -126,6 +129,23 @@ class VpnProxyCoordinator(
   fun toggleWireGuardKillSwitch(enabled: Boolean) = wireGuardController.toggleWireGuardKillSwitch(enabled)
 
   fun resetKillSwitch() = wireGuardController.resetKillSwitch()
+
+  fun setPublicProxiesOptIn(enabled: Boolean) {
+    scope.launch { repository.preferences.setPublicProxiesOptIn(enabled) }
+    if (!enabled) {
+      if (_vpnRelayState.value.activeRelay?.isPublicFreeRelay == true) {
+        disconnectRelay()
+      }
+      _vpnRelayState.update { state ->
+        state.copy(
+          availableRelays = state.availableRelays.filterNot { it.isPublicFreeRelay },
+          statusMessage =
+            if (state.activeRelay?.isPublicFreeRelay == true) "Public proxies disabled."
+            else state.statusMessage,
+        )
+      }
+    }
+  }
 
   fun markPublicProxyWarned() {
     scope.launch { repository.preferences.setPublicProxyWarned(true) }

@@ -15,12 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,7 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 @Composable
 internal fun DirectUrlAndLocalMediaTab(
@@ -42,12 +40,9 @@ internal fun DirectUrlAndLocalMediaTab(
   onResolvePlaylistUrl: (String) -> Unit,
   onDownloadDirectUrl: (String) -> Unit,
   onOpenExternalDirectUrl: (String) -> Unit,
-  onPickVideo: () -> Unit,
-  onPickMultipleVideos: () -> Unit = {},
-  onPickAudioOrMedia: () -> Unit,
-  onPickMultipleFiles: () -> Unit = {},
+  onOpenDeviceMedia: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val trimmed = directUrlInput.trim()
   val isHttpUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
   val isDataUrl = trimmed.startsWith("data:", ignoreCase = true)
@@ -137,62 +132,30 @@ internal fun DirectUrlAndLocalMediaTab(
     item {
       Spacer(modifier = Modifier.height(6.dp))
       Text(
-        text = "External & Device Media (Zero-Permission Picker)",
+        text = "Device Media (Zero-Permission Picker)",
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
-      Spacer(modifier = Modifier.height(8.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      Spacer(modifier = Modifier.height(4.dp))
+      Text(
+        text = "Pick one or multiple videos or audio files from your device to play or queue.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      Button(
+        onClick = onOpenDeviceMedia,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("open_device_media_button"),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = voltColors.brandAccent,
+            contentColor = voltColors.onBrandAccent,
+          ),
       ) {
-        Button(
-          onClick = onPickVideo,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_local_video_button"),
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = voltColors.brandAccent,
-              contentColor = voltColors.onBrandAccent,
-            ),
-        ) {
-          Icon(imageVector = Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Pick Video", maxLines = 1)
-        }
-        OutlinedButton(
-          onClick = onPickMultipleVideos,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_multi_video_button"),
-        ) {
-          Icon(imageVector = Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Queue Videos", maxLines = 1)
-        }
-      }
-      Spacer(modifier = Modifier.height(8.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedButton(
-          onClick = onPickAudioOrMedia,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_local_audio_button"),
-        ) {
-          Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Open File", maxLines = 1)
-        }
-        OutlinedButton(
-          onClick = onPickMultipleFiles,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f).height(50.dp).testTag("pick_multi_audio_button"),
-        ) {
-          Icon(imageVector = Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Queue Files", maxLines = 1)
-        }
+        Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Open Device Media", maxLines = 1)
       }
     }
   }

@@ -64,20 +64,20 @@ import com.example.ui.screens.home.SpeedDialHome
 import com.example.ui.screens.media.MediaPlayerOverlay
 import com.example.ui.screens.media.MiniMediaPlayerBar
 import com.example.ui.screens.tabs.TabSwitcherOverlay
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
  * Root adaptive Compose shell orchestrating Speed Dial / WebView stage, bottom Omnibox dock,
  * tablet NavigationRail, fullscreen Media3 player, and modal sheets.
  */
 @Composable
-fun VoltBrowserScreen(
+fun NetCruiserScreen(
   viewModel: BrowserViewModel,
   isInPipMode: Boolean,
   onEnterPip: () -> Unit,
 ) {
   val context = LocalContext.current
-  val voltColors = LocalVoltColors.current
+  val colors = LocalNetCruiserColors.current
 
   val tabs by viewModel.tabs.collectAsStateWithLifecycle()
   val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -87,6 +87,7 @@ fun VoltBrowserScreen(
   val downloads by viewModel.downloads.collectAsStateWithLifecycle()
   val isBookmarked by viewModel.isActivePageBookmarked.collectAsStateWithLifecycle()
   val activeSheet by viewModel.activeSheet.collectAsStateWithLifecycle()
+  val mediaHubInitialTab by viewModel.mediaHubInitialTab.collectAsStateWithLifecycle()
   val findInPageVisible by viewModel.findInPageVisible.collectAsStateWithLifecycle()
   val fullscreenCustomView by viewModel.fullscreenCustomView.collectAsStateWithLifecycle()
   val isBrowserFullscreen by viewModel.isBrowserFullscreen.collectAsStateWithLifecycle()
@@ -96,7 +97,6 @@ fun VoltBrowserScreen(
   val mediaController by viewModel.mediaManager.controllerFlow.collectAsStateWithLifecycle()
   val vpnState by viewModel.vpnState.collectAsStateWithLifecycle()
   val sessionDataUsedBytes by viewModel.sessionDataUsedBytes.collectAsStateWithLifecycle()
-  val hasSystemAutofill by viewModel.hasSystemAutofill.collectAsStateWithLifecycle()
   val pendingSitePermissionPrompt by viewModel.pendingSitePermissionPrompt.collectAsStateWithLifecycle()
   val pendingRuntimePermissions by viewModel.pendingRuntimePermissionRequest.collectAsStateWithLifecycle()
 
@@ -189,7 +189,6 @@ fun VoltBrowserScreen(
       contextMenuTarget != null ||
         fullscreenCustomView != null ||
         isBrowserFullscreen ||
-        (mediaState.isVisible && !mediaState.isMinimized) ||
         activeSheet != BrowserSheet.NONE ||
         findInPageVisible ||
         !activeTab.isSpeedDial
@@ -198,7 +197,6 @@ fun VoltBrowserScreen(
       contextMenuTarget != null -> viewModel.dismissContextMenu()
       fullscreenCustomView != null -> viewModel.exitHtmlFullscreen()
       isBrowserFullscreen -> viewModel.toggleBrowserFullscreen(false)
-      mediaState.isVisible && !mediaState.isMinimized -> viewModel.mediaManager.minimizeToMiniPlayer()
       activeSheet != BrowserSheet.NONE -> viewModel.closeSheet()
       findInPageVisible -> viewModel.toggleFindInPage(false)
       else -> viewModel.goBack()
@@ -258,6 +256,7 @@ fun VoltBrowserScreen(
                 settings = settings,
                 isVpnActive = vpnState.isAnyProtectionActive,
                 showBottomNavControls = true,
+                showMediaPill = true,
               )
             }
           }
@@ -277,9 +276,9 @@ fun VoltBrowserScreen(
             onBack = { viewModel.goBack() },
             onForward = viewModel::goForward,
             onOpenTabs = { viewModel.openSheet(BrowserSheet.TAB_SWITCHER) },
-            onOpenMediaHub = { viewModel.openSheet(BrowserSheet.MEDIA_HUB) },
+            onOpenMediaHub = { viewModel.openMediaHub(0) },
             onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
-            onOpenMenu = { viewModel.openSheet(BrowserSheet.LIBRARY_SETTINGS) },
+            onOpenMenu = { viewModel.openSheet(BrowserSheet.BROWSER_MENU) },
             onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
           )
         }
@@ -307,6 +306,7 @@ fun VoltBrowserScreen(
               settings = settings,
               isVpnActive = vpnState.isAnyProtectionActive,
               showBottomNavControls = false,
+              showMediaPill = false,
             )
           }
 
@@ -323,6 +323,7 @@ fun VoltBrowserScreen(
             if (activeTab.isSpeedDial) {
               SpeedDialHome(
                 isIncognito = activeTab.isIncognito,
+                isWideScreen = isWideScreen,
                 settings = settings,
                 isVpnActive = vpnState.isAnyProtectionActive,
                 speedDialItems = speedDialItems,
@@ -331,7 +332,6 @@ fun VoltBrowserScreen(
                 onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
                 onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
                 onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
-                onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
                 onAddSpeedDialClick = { viewModel.openSheet(BrowserSheet.ADD_SPEED_DIAL) },
                 onLongPressTile = { bookmark ->
                   viewModel.showContextMenu(
@@ -395,7 +395,7 @@ fun VoltBrowserScreen(
               Surface(
                 shape = RoundedCornerShape(100.dp),
                 color = Color(0xCC121216),
-                border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, colors.brandAccent.copy(alpha = 0.65f)),
                 shadowElevation = 6.dp,
                 modifier =
                   Modifier.align(Alignment.TopEnd)
@@ -412,7 +412,7 @@ fun VoltBrowserScreen(
                   Icon(
                     imageVector = Icons.Default.FullscreenExit,
                     contentDescription = "Exit fullscreen",
-                    tint = voltColors.brandAccent,
+                    tint = colors.brandAccent,
                     modifier = Modifier.size(16.dp),
                   )
                   Text(
@@ -445,6 +445,8 @@ fun VoltBrowserScreen(
         state = mediaState,
         controller = mediaController,
         isInPipMode = isInPipMode,
+        hasSeenGestureHint = settings.hasSeenPlayerGestureHint,
+        onDismissGestureHint = viewModel::markPlayerGestureHintSeen,
         onTogglePlayPause = viewModel.mediaManager::togglePlayPause,
         onSeekTo = viewModel.mediaManager::seekTo,
         onSeekBy = viewModel.mediaManager::seekBy,
@@ -506,15 +508,15 @@ fun VoltBrowserScreen(
       viewModel = viewModel,
       context = context,
       activeSheet = activeSheet,
+      mediaHubInitialTab = mediaHubInitialTab,
       activeTab = activeTab,
       settings = settings,
       bookmarks = bookmarks,
+      speedDialItems = speedDialItems,
       downloads = downloads,
       isBookmarked = isBookmarked,
-      isBrowserFullscreen = isBrowserFullscreen,
       sessionDataUsedBytes = sessionDataUsedBytes,
       vpnState = vpnState,
-      hasSystemAutofill = hasSystemAutofill,
       isErasingOnExit = isErasingOnExit,
       onSetErasingOnExit = { isErasingOnExit = it },
       runWithVpnConsent = runWithVpnConsent,

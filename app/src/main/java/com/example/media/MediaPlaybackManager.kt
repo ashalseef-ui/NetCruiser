@@ -162,7 +162,7 @@ class MediaPlaybackManager(
 
   fun connect() {
     if (controllerFuture != null) return
-    val token = SessionToken(context, ComponentName(context, VoltMediaService::class.java))
+    val token = SessionToken(context, ComponentName(context, NetCruiserMediaService::class.java))
     val future = MediaController.Builder(context, token).buildAsync()
     controllerFuture = future
     future.addListener(

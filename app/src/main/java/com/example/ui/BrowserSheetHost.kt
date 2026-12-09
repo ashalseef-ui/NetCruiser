@@ -14,7 +14,8 @@ import com.example.ui.screens.common.ExitConfirmDialog
 import com.example.ui.screens.common.WebContextMenuSheet
 import com.example.ui.screens.media.MediaHubSheet
 import com.example.ui.screens.security.SecurityTelemetrySheet
-import com.example.ui.screens.settings.LibrarySettingsSheet
+import com.example.ui.screens.settings.BrowserMenuSheet
+import com.example.ui.screens.settings.SettingsSheet
 import com.example.ui.screens.vpn.FreePublicVpnSheet
 import com.example.vpn.VpnTunnelState
 
@@ -28,6 +29,7 @@ internal fun BrowserOmniboxHost(
   settings: BrowserSettings,
   isVpnActive: Boolean,
   showBottomNavControls: Boolean,
+  showMediaPill: Boolean = showBottomNavControls,
 ) {
   OmniboxDock(
     tab = activeTab,
@@ -38,18 +40,21 @@ internal fun BrowserOmniboxHost(
     adBlockerEnabled = settings.ublockEnabled,
     isVpnActive = isVpnActive,
     showBottomNavControls = showBottomNavControls,
+    showMediaPill = showMediaPill,
     onNavigate = viewModel::navigate,
     onQueryChange = viewModel::onOmniboxQueryChanged,
     onSelectSearchEngine = viewModel::setSearchEngine,
     onBack = { viewModel.goBack() },
+    onForward = viewModel::goForward,
     onReloadOrStop = viewModel::reloadOrStop,
     onHardReload = viewModel::hardReloadActiveTab,
     onHome = viewModel::goHome,
     onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
     onOpenVpnSheet = { viewModel.onVpnSheetOpened() },
-    onOpenMediaHub = { viewModel.openSheet(BrowserSheet.MEDIA_HUB) },
+    onOpenMediaHub = { viewModel.openMediaHub(0) },
     onOpenTabs = { viewModel.openSheet(BrowserSheet.TAB_SWITCHER) },
-    onOpenMenu = { viewModel.openSheet(BrowserSheet.LIBRARY_SETTINGS) },
+    onOpenMenu = { viewModel.openSheet(BrowserSheet.BROWSER_MENU) },
+    onTriggerAutofill = viewModel::triggerSocialAutofill,
     onShowToast = viewModel::showMessage,
     onSwipeLeft = viewModel::switchToNextTab,
     onSwipeRight = viewModel::switchToPreviousTab,
@@ -58,22 +63,22 @@ internal fun BrowserOmniboxHost(
 
 /**
  * Coordinates modal bottom sheets, exit confirmation, web context menus, and site permission
- * prompts triggered from [VoltBrowserScreen].
+ * prompts triggered from [NetCruiserScreen].
  */
 @Composable
 internal fun BrowserSheetHost(
   viewModel: BrowserViewModel,
   context: Context,
   activeSheet: BrowserSheet,
+  mediaHubInitialTab: Int = 0,
   activeTab: BrowserTabState,
   settings: BrowserSettings,
-  bookmarks: List<BookmarkEntity>,
+  bookmarks: List<BookmarkEntity> = emptyList(),
+  speedDialItems: List<BookmarkEntity> = emptyList(),
   downloads: List<DownloadItemEntity>,
   isBookmarked: Boolean,
-  isBrowserFullscreen: Boolean,
   sessionDataUsedBytes: Long,
   vpnState: VpnTunnelState,
-  hasSystemAutofill: Boolean,
   isErasingOnExit: Boolean,
   onSetErasingOnExit: (Boolean) -> Unit,
   runWithVpnConsent: (() -> Unit) -> Unit,
@@ -83,6 +88,7 @@ internal fun BrowserSheetHost(
   when (activeSheet) {
     BrowserSheet.MEDIA_HUB -> {
       MediaHubSheet(
+        initialTab = mediaHubInitialTab,
         detectedMedia = activeTab.detectedMedia,
         isScanningMedia = activeTab.isScanningMedia,
         downloads = downloads,
@@ -129,15 +135,12 @@ internal fun BrowserSheetHost(
         tab = activeTab,
         settings = settings,
         sessionDataUsedBytes = sessionDataUsedBytes,
-        onToggleUBlock = viewModel::toggleUBlockEnabled,
-        onToggleAdBlockSolution = viewModel::toggleAdBlockSolution,
+        onSelectAdBlockLevel = viewModel::setAdBlockLevel,
         onSaveCustomFilters = viewModel::saveUBlockCustomFilters,
         onToggleHttpsOnly = viewModel::toggleHttpsOnly,
         onToggleDarkWeb = viewModel::toggleDarkWeb,
         onToggleSiteAdBlockPause = viewModel::toggleCurrentSiteAdBlockPause,
         onToggleSiteJs = viewModel::toggleCurrentSiteJs,
-        onToggleSiteDesktop = viewModel::toggleCurrentSiteDesktop,
-        onToggleSiteMediaBypass = viewModel::toggleCurrentSiteMediaCompatBypass,
         onResetSiteSettings = viewModel::resetCurrentSiteSettings,
         onClearSitePermissions = viewModel::clearSitePermissions,
         onWipeSessionNow = viewModel::wipeSessionCacheAndCookies,
@@ -145,37 +148,44 @@ internal fun BrowserSheetHost(
       )
     }
 
-    BrowserSheet.LIBRARY_SETTINGS -> {
-      LibrarySettingsSheet(
+    BrowserSheet.BROWSER_MENU -> {
+      BrowserMenuSheet(
         activeTab = activeTab,
         isBookmarked = isBookmarked,
-        isBrowserFullscreen = isBrowserFullscreen,
         settings = settings,
-        bookmarks = bookmarks,
-        hasSystemAutofill = hasSystemAutofill,
-        onForward = viewModel::goForward,
         onNewPrivateTab = { viewModel.newTab(isIncognito = true) },
+        onForward = viewModel::goForward,
         onToggleBookmark = viewModel::toggleBookmark,
-        onSharePage = viewModel::shareCurrentPage,
+        onPinToStart = viewModel::pinActivePageToStart,
         onOpenFindInPage = { viewModel.toggleFindInPage(true) },
         onToggleDesktopMode = viewModel::toggleDesktopMode,
         onToggleSiteDesktop = viewModel::toggleCurrentSiteDesktop,
-        onToggleBrowserFullscreen = { viewModel.toggleBrowserFullscreen() },
-        onOpenSecuritySheet = { viewModel.openSheet(BrowserSheet.SECURITY_TELEMETRY) },
+        onOpenDownloads = { viewModel.openMediaHub(1) },
+        onOpenSettings = { viewModel.openSheet(BrowserSheet.SETTINGS) },
         onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
-        onOpenUrl = viewModel::navigate,
-        onDeleteBookmark = viewModel::deleteBookmark,
-        onToggleLiteMode = viewModel::toggleLiteMode,
-        onSelectSearchEngine = viewModel::setSearchEngine,
-        onSelectThemeMode = viewModel::setThemeMode,
         onTriggerAutofill = viewModel::triggerSocialAutofill,
-        onOpenAutofillSettings = viewModel::openDeviceAutofillSettings,
+        onDismiss = viewModel::closeSheet,
+      )
+    }
+
+    BrowserSheet.SETTINGS -> {
+      SettingsSheet(
+        activeTab = activeTab,
+        settings = settings,
+        onToggleLiteMode = viewModel::toggleLiteMode,
+        onToggleSiteMediaBypass = viewModel::toggleCurrentSiteMediaCompatBypass,
+        onToggleDesktopMode = viewModel::toggleDesktopMode,
+        onToggleSiteDesktop = viewModel::toggleCurrentSiteDesktop,
+        onSelectThemeMode = viewModel::setThemeMode,
         onDismiss = viewModel::closeSheet,
       )
     }
 
     BrowserSheet.ADD_SPEED_DIAL -> {
       AddSpeedDialDialog(
+        activeTab = activeTab,
+        bookmarks = bookmarks,
+        speedDialUrls = speedDialItems.map { it.url }.toSet(),
         onConfirm = viewModel::addSpeedDial,
         onDismiss = viewModel::closeSheet,
       )
@@ -201,7 +211,7 @@ internal fun BrowserSheetHost(
         onDisconnectRelay = viewModel::disconnectRelay,
         onToggleAutoProxyFailover = viewModel::toggleAutoProxyFailover,
         onToggleAutoProxyOnLaunch = viewModel::toggleAutoProxyOnLaunch,
-        onConfirmPublicProxyWarning = viewModel::markPublicProxyWarned,
+        onSetPublicProxiesOptIn = viewModel::setPublicProxiesOptIn,
         onSelectProtocolFilter = viewModel::setProxyProtocolFilter,
         onSelectCountryFilter = viewModel::setProxyCountryFilter,
         onConnectCustomProxy = viewModel::connectCustomProxy,

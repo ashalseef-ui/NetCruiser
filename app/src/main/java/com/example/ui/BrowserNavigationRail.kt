@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.data.BrowserTabState
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
  * Adaptive side navigation rail displayed on Medium/Expanded screens (tablets & foldables).
@@ -46,7 +46,7 @@ internal fun BrowserNavigationRail(
   onOpenMenu: () -> Unit,
   onRequestExit: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   NavigationRail(
     containerColor = voltColors.dockSurface,
@@ -130,7 +130,7 @@ internal fun BrowserNavigationRail(
       label = { Text("Tunnel") },
     )
     NavigationRailItem(
-      selected = activeSheet == BrowserSheet.LIBRARY_SETTINGS,
+      selected = activeSheet == BrowserSheet.BROWSER_MENU || activeSheet == BrowserSheet.SETTINGS,
       onClick = onOpenMenu,
       icon = { Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.cd_menu)) },
       label = { Text("Menu") },

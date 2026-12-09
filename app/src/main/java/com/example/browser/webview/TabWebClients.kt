@@ -1,5 +1,6 @@
 package com.example.browser.webview
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
@@ -17,10 +18,11 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewFeature
+import com.example.browser.FaviconCache
 import com.example.browser.MediaSniffer
+import com.example.browser.NetCruiserDataSaver
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.browser.TabWebCallbacks
-import com.example.browser.VoltDataSaver
-import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.BrowserSettings
@@ -37,8 +39,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal interface TabPoolRuntimeAccess {
+  val appContext: Context
   val mainScope: CoroutineScope
-  val speedEngine: VoltSpeedEngine
+  val speedEngine: NetCruiserSpeedEngine
   val currentSettings: BrowserSettings
   val isKillSwitchBlocking: Boolean
   val incognitoTabIds: Set<String>
@@ -49,7 +52,7 @@ internal interface TabPoolRuntimeAccess {
   val upgradedFromHttpTabs: ConcurrentHashMap<String, Pair<String, String>>
   val httpsOnlyBypassedHosts: MutableSet<String>
   val publicProxyHttpBypassHosts: MutableSet<String>
-  val proxyAuthTargetProvider: (() -> VoltSpeedEngine.ProxyAuthTarget?)?
+  val proxyAuthTargetProvider: (() -> NetCruiserSpeedEngine.ProxyAuthTarget?)?
   val isPublicRelayActiveProvider: (() -> Boolean)?
   val permissionBridge: TabPermissionBridge
 
@@ -105,7 +108,7 @@ internal object TabWebClientFactory {
           )
         ) {
           runtime.mainScope.launch(Dispatchers.Main) {
-            callbacks.onTrackerBlocked(tabId, UBlockEngine.ESTIMATED_BYTES_PER_BLOCKED_REQUEST)
+            callbacks.onTrackerBlocked(tabId, 0L)
           }
           return true
         }
@@ -168,20 +171,20 @@ internal object TabWebClientFactory {
             )
           if (decision.blocked) {
             runtime.mainScope.launch(Dispatchers.Main) {
-              callbacks.onTrackerBlocked(tabId, UBlockEngine.ESTIMATED_BYTES_PER_BLOCKED_REQUEST)
+              callbacks.onTrackerBlocked(tabId, 0L)
             }
             return UBlockEngine.blockedResponseForRequest(uri, headers, decision.redirectHint)
           }
         }
 
         if (!isMainFrame && !isSiteBypassed && settings.liteModeEnabled) {
-          val (shouldBlockData, savedBytes) = VoltDataSaver.shouldBlockForDataSaver(uri, headers)
+          val (shouldBlockData, savedBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(uri, headers)
           if (shouldBlockData) {
-            val isImage = VoltDataSaver.isImageRequest(uri, headers)
+            val isImage = NetCruiserDataSaver.isImageRequest(uri, headers)
             runtime.mainScope.launch(Dispatchers.Main) {
               callbacks.onTrackerBlocked(tabId, savedBytes)
             }
-            return VoltDataSaver.emptySaverResponse(isImage = isImage)
+            return NetCruiserDataSaver.emptySaverResponse(isImage = isImage)
           }
         }
 
@@ -228,6 +231,9 @@ internal object TabWebClientFactory {
             )?.let { view.evaluateJavascript(it, null) }
           }
         }
+        if (favicon != null && !isIncognito && tabId !in runtime.incognitoTabIds && resolvedUrl.isNotBlank()) {
+          FaviconCache.saveFaviconAsync(runtime.appContext, runtime.mainScope, resolvedUrl, favicon)
+        }
         callbacks.onPageStarted(tabId, resolvedUrl)
       }
 
@@ -258,7 +264,7 @@ internal object TabWebClientFactory {
           runtime.currentSettings.liteModeEnabled &&
           !WebViewTabPool.isHostMediaCompatBypassed(resolvedUrl)
         ) {
-          view?.evaluateJavascript(VoltDataSaver.liteMediaControlScript, null)
+          view?.evaluateJavascript(NetCruiserDataSaver.liteMediaControlScript, null)
         }
 
         view?.evaluateJavascript(MediaSniffer.domSnifferScript, null)
@@ -373,6 +379,16 @@ internal object TabWebClientFactory {
         }
       }
 
+      override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+        super.onReceivedIcon(view, icon)
+        if (icon != null && !isIncognito && tabId !in runtime.incognitoTabIds) {
+          val pageUrl = view?.url ?: runtime.currentUrls[tabId].orEmpty()
+          if (pageUrl.isNotBlank()) {
+            FaviconCache.saveFaviconAsync(runtime.appContext, runtime.mainScope, pageUrl, icon)
+          }
+        }
+      }
+
       override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
         if (view != null && callback != null) {
           callbacks.onShowFullscreenView(view, callback)
@@ -451,7 +467,7 @@ internal object TabWebClientFactory {
           if (!candidatePopupUrl.isNullOrBlank()) {
             val popupUri = runCatching { Uri.parse(candidatePopupUrl) }.getOrNull()
             if (UBlockEngine.isNavigationAdBlocked(popupUri, pageUrl = pageUrl, isMainFrame = false, enabled = true)) {
-              callbacks.onTrackerBlocked(tabId, UBlockEngine.ESTIMATED_BYTES_PER_BLOCKED_REQUEST)
+              callbacks.onTrackerBlocked(tabId, 0L)
               return false
             }
           }
@@ -491,13 +507,13 @@ internal object TabWebClientFactory {
                 reader.onloadend = function() {
                   if (!reader.result) return;
                   var resolvedMime = blob.type || mime || '';
-                  if (window.VoltMediaChannel && typeof window.VoltMediaChannel.postMessage === 'function') {
-                    window.VoltMediaChannel.postMessage(JSON.stringify({
+                  if (window.NetCruiserMediaChannel && typeof window.NetCruiserMediaChannel.postMessage === 'function') {
+                    window.NetCruiserMediaChannel.postMessage(JSON.stringify({
                       type: 'blobDownload',
                       payload: { dataUrl: reader.result, suggestedName: dispName, mimeType: resolvedMime }
                     }));
-                  } else if (window.VoltMediaBridge && window.VoltMediaBridge.onBlobDownloadData) {
-                    window.VoltMediaBridge.onBlobDownloadData(reader.result, dispName, resolvedMime);
+                  } else if (window.NetCruiserMediaBridge && window.NetCruiserMediaBridge.onBlobDownloadData) {
+                    window.NetCruiserMediaBridge.onBlobDownloadData(reader.result, dispName, resolvedMime);
                   }
                 };
                 reader.readAsDataURL(blob);

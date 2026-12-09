@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.unit.dp
 import com.example.data.DetectedMediaItem
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
  * Sniffer tab inside Media Studio rendering detected playable/downloadable video items (> 1 MB).
@@ -35,7 +35,7 @@ internal fun MediaHubSnifferTab(
   onOpenExternalDetected: (DetectedMediaItem) -> Unit,
   onLongPressDetectedMedia: (DetectedMediaItem) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
@@ -72,7 +72,7 @@ internal fun MediaHubSnifferTab(
         EmptyMediaState(
           title = if (isScanningMedia) "Scanning videos on this page..." else "No full videos found yet",
           subtitle =
-            "Play a video on the page to detect it (> 1 MB), paste a link in URL & Local, or toggle Media Compatibility in site Shield if a player won't load.",
+            "Play a video on the page to detect it (> 1 MB), paste a link in URL & Local, or toggle Media Compatibility Mode in Settings if a player won't load.",
         )
       }
     } else {

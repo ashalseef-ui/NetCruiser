@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -50,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.DetectedMediaItem
 import com.example.data.DownloadItemEntity
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /**
  * Media Studio bottom sheet uniting Web Media Sniffer, Download Manager, Direct URL player,
@@ -59,6 +58,7 @@ import com.example.ui.theme.LocalVoltColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaHubSheet(
+  initialTab: Int = 0,
   detectedMedia: List<DetectedMediaItem>,
   isScanningMedia: Boolean,
   downloads: List<DownloadItemEntity>,
@@ -86,11 +86,11 @@ fun MediaHubSheet(
   onCopyUrlToast: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  var selectedTab by remember { mutableIntStateOf(0) }
+  var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
   var directUrlInput by remember { mutableStateOf("") }
   var pendingSaveAsItem by remember { mutableStateOf<DownloadItemEntity?>(null) }
 
@@ -116,45 +116,16 @@ fun MediaHubSheet(
       }
     }
 
-  val videoPicker =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-      if (uri != null) {
-        val name = queryDisplayName(context, uri) ?: "Local Video"
-        onPlayLocalUri(uri, name, true)
-      }
-    }
-
-  val multiVideoPicker =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.PickMultipleVisualMedia()
-    ) { uris ->
-      if (uris.isNotEmpty()) {
-        val entries =
-          uris.mapIndexed { idx, uri ->
-            Triple(uri, queryDisplayName(context, uri) ?: "Video ${idx + 1}", true)
-          }
-        onPlayLocalQueue(entries)
-      }
-    }
-
-  val audioDocumentPicker =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-      if (uri != null) {
-        val name = queryDisplayName(context, uri) ?: "Local Media"
-        val mime = context.contentResolver.getType(uri).orEmpty()
-        onPlayLocalUri(uri, name, mime.startsWith("video/"))
-      }
-    }
-
-  val multiDocumentPicker =
+  val openDeviceMediaPicker =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-      if (uris.isNotEmpty()) {
+      if (uris.size == 1) {
+        val uri = uris.first()
+        val name = queryDisplayName(context, uri) ?: "Local Media"
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        onPlayLocalUri(uri, name, !mime.startsWith("audio/"))
+      } else if (uris.size > 1) {
         val entries =
           uris.mapIndexed { idx, uri ->
             val name = queryDisplayName(context, uri) ?: "Media ${idx + 1}"
@@ -273,11 +244,13 @@ fun MediaHubSheet(
               color = if (selected) voltColors.brandAccent else Color.Transparent,
               modifier =
                 Modifier.weight(1f)
+                  .heightIn(min = 48.dp)
+                  .minimumInteractiveComponentSize()
                   .clip(RoundedCornerShape(12.dp))
                   .clickable { selectedTab = idx },
             ) {
               Box(
-                modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(vertical = 10.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
@@ -352,18 +325,7 @@ fun MediaHubSheet(
               selectedTab = 1
             },
             onOpenExternalDirectUrl = onOpenExternalDirectUrl,
-            onPickVideo = {
-              videoPicker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-              )
-            },
-            onPickMultipleVideos = {
-              multiVideoPicker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-              )
-            },
-            onPickAudioOrMedia = { audioDocumentPicker.launch(arrayOf("audio/*", "video/*")) },
-            onPickMultipleFiles = { multiDocumentPicker.launch(arrayOf("audio/*", "video/*")) },
+            onOpenDeviceMedia = { openDeviceMediaPicker.launch(arrayOf("video/*", "audio/*")) },
           )
         }
       }

@@ -38,7 +38,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 
-class VoltSpeedEngine(private val context: Context) {
+class NetCruiserSpeedEngine(private val context: Context) {
 
   data class ProxyAuthTarget(
     val host: String,
@@ -60,7 +60,7 @@ class VoltSpeedEngine(private val context: Context) {
 
   private val httpCache: Cache? by lazy {
     runCatching {
-      val dir = File(context.cacheDir, "volt_http_cache")
+      val dir = File(context.cacheDir, "netcruiser_http_cache")
       if (!dir.exists()) dir.mkdirs()
       Cache(dir, HTTP_CACHE_SIZE_BYTES)
     }.getOrNull()

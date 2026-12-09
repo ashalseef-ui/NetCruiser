@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,26 +31,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.browser.FaviconCache
 import com.example.data.BookmarkEntity
 import com.example.ui.components.extractHost
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import kotlin.math.abs
 
-/** Top NetCruiser workspace header with Private tab shortcut and Exit button. */
+/** Top NetCruiser workspace header with Private tab shortcut. */
 @Composable
 internal fun SpeedDialTopHeader(
   isIncognito: Boolean,
   onNewPrivateTab: () -> Unit,
-  onRequestExit: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,53 +99,25 @@ internal fun SpeedDialTopHeader(
       }
     }
 
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      if (!isIncognito) {
-        Surface(
-          shape = RoundedCornerShape(100.dp),
-          color = voltColors.incognitoAccent.copy(alpha = 0.14f),
-          border = BorderStroke(1.dp, voltColors.incognitoAccent.copy(alpha = 0.4f)),
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(100.dp))
-              .clickable(onClick = onNewPrivateTab)
-              .testTag("home_new_private_tab_button"),
-        ) {
-          Box(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.VisibilityOff,
-              contentDescription = stringResource(R.string.new_private_tab),
-              tint = voltColors.incognitoAccent,
-              modifier = Modifier.size(16.dp),
-            )
-          }
-        }
-      }
-
+    if (!isIncognito) {
       Surface(
         shape = RoundedCornerShape(100.dp),
-        color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+        color = voltColors.incognitoAccent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, voltColors.incognitoAccent.copy(alpha = 0.4f)),
         modifier =
           Modifier.minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(100.dp))
-            .clickable(onClick = onRequestExit)
-            .testTag("home_exit_button"),
+            .clickable(onClick = onNewPrivateTab)
+            .testTag("home_new_private_tab_button"),
       ) {
         Box(
           modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Default.PowerSettingsNew,
-            contentDescription = stringResource(R.string.cd_exit),
-            tint = MaterialTheme.colorScheme.error,
+            imageVector = Icons.Outlined.VisibilityOff,
+            contentDescription = stringResource(R.string.new_private_tab),
+            tint = voltColors.incognitoAccent,
             modifier = Modifier.size(16.dp),
           )
         }
@@ -157,13 +131,15 @@ internal fun SpeedDialTopHeader(
 @Composable
 internal fun SpeedDialPinnedSection(
   speedDialItems: List<BookmarkEntity>,
+  liteModeEnabled: Boolean = false,
   haptics: HapticFeedback,
   onAddSpeedDialClick: () -> Unit,
   onPrewarmUrl: (String) -> Unit,
   onOpenUrl: (String) -> Unit,
   onLongPressTile: (BookmarkEntity) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
+  val context = LocalContext.current
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -271,6 +247,13 @@ internal fun SpeedDialPinnedSection(
                   horizontalAlignment = Alignment.CenterHorizontally,
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                  val cachedFile = androidx.compose.runtime.remember(item.url) {
+                    FaviconCache.cachedFaviconFile(context, item.url)
+                  }
+                  val iconModel: Any? =
+                    androidx.compose.runtime.remember(cachedFile, item.url, liteModeEnabled) {
+                      cachedFile ?: if (!liteModeEnabled) FaviconCache.fallbackFaviconUrl(item.url) else null
+                    }
                   Box(
                     modifier =
                       Modifier.size(42.dp)
@@ -279,11 +262,22 @@ internal fun SpeedDialPinnedSection(
                         .border(1.dp, tileAccent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                   ) {
-                    Text(
-                      text = monogram,
-                      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                      color = tileAccent,
-                    )
+                    if (iconModel != null) {
+                      SubcomposeAsyncImage(
+                        model = iconModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)),
+                        loading = {
+                          PinnedTileMonogram(monogram = monogram, tint = tileAccent)
+                        },
+                        error = {
+                          PinnedTileMonogram(monogram = monogram, tint = tileAccent)
+                        },
+                      )
+                    } else {
+                      PinnedTileMonogram(monogram = monogram, tint = tileAccent)
+                    }
                   }
                   Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -314,6 +308,15 @@ internal fun SpeedDialPinnedSection(
       }
     }
   }
+}
+
+@Composable
+private fun PinnedTileMonogram(monogram: String, tint: Color) {
+  Text(
+    text = monogram,
+    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+    color = tint,
+  )
 }
 
 private fun tileColorForHost(host: String, isLight: Boolean): Color {

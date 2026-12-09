@@ -33,3 +33,29 @@ enum class AdBlockSolution(
     assetPath = "adblock/adblock_easylist_filters.txt",
   ),
 }
+
+/** Single unified adblock & tracker protection level exposed in Shield UI. */
+enum class AdBlockLevel(
+  val displayName: String,
+  val summary: String,
+) {
+  OFF(
+    displayName = "Off",
+    summary = "Ad & tracker blocking is turned off",
+  ),
+  STANDARD(
+    displayName = "Standard",
+    summary = "Blocks ads, popups & video breaks while keeping site layouts intact",
+  ),
+  STRICT(
+    displayName = "Strict",
+    summary = "Full protection: uBlock filters, TrackerDB, CMP & anti-fingerprinting",
+  );
+
+  fun activeSolutions(): Set<AdBlockSolution> =
+    when (this) {
+      OFF -> emptySet()
+      STANDARD -> setOf(AdBlockSolution.UBLOCK_ORIGIN, AdBlockSolution.ADBLOCK)
+      STRICT -> AdBlockSolution.entries.toSet()
+    }
+}

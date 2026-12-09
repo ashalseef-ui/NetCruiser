@@ -7,14 +7,14 @@ import android.view.View
 import android.webkit.WebChromeClient
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.VoltBrowserApp
+import com.example.NetCruiserApp
 import com.example.browser.DeviceTraceCleaner
 import com.example.browser.MediaSniffer
 import com.example.browser.MediaSnifferCoordinator
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.browser.TabWebCallbacks
-import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
-import com.example.browser.ublock.AdBlockSolution
+import com.example.browser.ublock.AdBlockLevel
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
@@ -28,7 +28,7 @@ import com.example.data.WebContextMenuTarget
 import com.example.media.MediaDownloader
 import com.example.media.MediaPlaybackManager
 import com.example.media.MediaPlayerUiState
-import com.example.media.VoltMediaService
+import com.example.media.NetCruiserMediaService
 import com.example.ui.viewmodel.BrowserTabWebCallbacks
 import com.example.ui.viewmodel.MediaPlaybackActions
 import com.example.ui.viewmodel.MediaSniffAndDownloadActions
@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
  */
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
-  private val app = application as VoltBrowserApp
+  private val app = application as NetCruiserApp
   private val repository = app.repository
   val speedEngine = app.speedEngine
 
@@ -111,6 +111,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   private val _activeSheet = MutableStateFlow(BrowserSheet.NONE)
   val activeSheet: StateFlow<BrowserSheet> = _activeSheet.asStateFlow()
+
+  private val _mediaHubInitialTab = MutableStateFlow(0)
+  val mediaHubInitialTab: StateFlow<Int> = _mediaHubInitialTab.asStateFlow()
 
   private val _findInPageVisible = MutableStateFlow(false)
   val findInPageVisible: StateFlow<Boolean> = _findInPageVisible.asStateFlow()
@@ -293,24 +296,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       }
     }
     viewModelScope.launch {
-      var lastAdBlockConfig: Triple<Triple<Boolean, Boolean, Boolean>, Boolean, String>? = null
+      var lastAdBlockConfig: Pair<AdBlockLevel, String>? = null
       settings.collect { currentSettings ->
-        val configKey =
-          Triple(
-            Triple(
-              currentSettings.ublockOriginSolutionEnabled,
-              currentSettings.ghosterySolutionEnabled,
-              currentSettings.adblockSolutionEnabled,
-            ),
-            currentSettings.ublockEnabled,
-            currentSettings.ublockCustomFilters,
-          )
+        val configKey = Pair(currentSettings.adBlockLevel, currentSettings.ublockCustomFilters)
         if (lastAdBlockConfig != configKey) {
           lastAdBlockConfig = configKey
-          UBlockEngine.updateConfiguration(
-            ublockOriginEnabled = currentSettings.ublockOriginSolutionEnabled,
-            ghosteryEnabled = currentSettings.ghosterySolutionEnabled,
-            adblockEnabled = currentSettings.adblockSolutionEnabled,
+          UBlockEngine.updateProtectionLevel(
+            level = currentSettings.adBlockLevel,
             rawCustomRules = currentSettings.ublockCustomFilters,
           )
           webViewPool.syncAdBlockerScripts()
@@ -361,6 +353,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun closeAllTabs() = navActions.closeAllTabs()
 
   fun openSheet(sheet: BrowserSheet) { _activeSheet.value = sheet }
+  fun openMediaHub(tabIndex: Int = 0) {
+    _mediaHubInitialTab.value = tabIndex
+    _activeSheet.value = BrowserSheet.MEDIA_HUB
+  }
   fun closeSheet() { _activeSheet.value = BrowserSheet.NONE }
 
   fun toggleFindInPage(show: Boolean? = null) {
@@ -405,13 +401,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   fun addSpeedDial(url: String, title: String) {
     val normalized =
-      VoltSpeedEngine.normalizeInputToUrl(url, settings.value.searchEngine, forceUrlOnly = true)
+      NetCruiserSpeedEngine.normalizeInputToUrl(url, settings.value.searchEngine, forceUrlOnly = true)
         ?: return
     viewModelScope.launch {
       repository.addSpeedDial(normalized, title.ifBlank { normalized })
       _activeSheet.value = BrowserSheet.NONE
       showMessage("Pinned to Start Page")
     }
+  }
+
+  fun pinActivePageToStart() {
+    val tab = activeTab.value
+    if (tab.isSpeedDial || tab.url.isBlank()) {
+      openSheet(BrowserSheet.ADD_SPEED_DIAL)
+      return
+    }
+    addSpeedDial(tab.url, tab.title)
   }
 
   fun deleteBookmark(id: Long) { viewModelScope.launch { repository.deleteBookmark(id) } }
@@ -440,56 +445,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     if (url.isNotBlank()) playbackActions.shareUrl(url, activeTab.value.title)
   }
 
-  fun toggleUBlockEnabled(enabled: Boolean) {
+  fun setAdBlockLevel(level: AdBlockLevel) {
     viewModelScope.launch {
-      repository.preferences.setUBlockEnabled(enabled)
-      val current = activeTab.value
-      if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
-      showMessage(
-        if (enabled) "AdBlocker enabled (${settings.value.activeAdBlockSolutionsCount}/3 solutions)"
-        else "AdBlocker turned off"
-      )
-    }
-  }
-
-  fun toggleAdBlockSolution(solution: AdBlockSolution, enabled: Boolean) {
-    viewModelScope.launch {
-      when (solution) {
-        AdBlockSolution.UBLOCK_ORIGIN -> repository.preferences.setUBlockOriginSolutionEnabled(enabled)
-        AdBlockSolution.GHOSTERY -> repository.preferences.setGhosterySolutionEnabled(enabled)
-        AdBlockSolution.ADBLOCK -> repository.preferences.setAdblockSolutionEnabled(enabled)
-      }
-      val s = settings.value
-      UBlockEngine.updateConfiguration(
-        ublockOriginEnabled = if (solution == AdBlockSolution.UBLOCK_ORIGIN) enabled else s.ublockOriginSolutionEnabled,
-        ghosteryEnabled = if (solution == AdBlockSolution.GHOSTERY) enabled else s.ghosterySolutionEnabled,
-        adblockEnabled = if (solution == AdBlockSolution.ADBLOCK) enabled else s.adblockSolutionEnabled,
-        rawCustomRules = s.ublockCustomFilters,
-      )
+      repository.preferences.setAdBlockLevel(level)
+      UBlockEngine.updateProtectionLevel(level, settings.value.ublockCustomFilters)
       webViewPool.syncAdBlockerScripts()
       val current = activeTab.value
       if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
-      showMessage("${solution.displayName} ${if (enabled) "enabled" else "paused"}")
+      showMessage("Shield protection: ${level.displayName}")
     }
   }
 
   fun saveUBlockCustomFilters(rulesText: String) {
     viewModelScope.launch {
       repository.preferences.setUBlockCustomFilters(rulesText)
-      val s = settings.value
-      UBlockEngine.updateConfiguration(
-        ublockOriginEnabled = s.ublockOriginSolutionEnabled,
-        ghosteryEnabled = s.ghosterySolutionEnabled,
-        adblockEnabled = s.adblockSolutionEnabled,
-        rawCustomRules = rulesText,
-      )
+      UBlockEngine.updateProtectionLevel(settings.value.adBlockLevel, rulesText)
       webViewPool.syncAdBlockerScripts()
       val current = activeTab.value
       if (!current.isSpeedDial && current.url.isNotBlank()) navActions.reloadTabById(current.id)
       val customCount = UBlockEngine.getStats().customRules
       showMessage(
-        if (customCount > 0) "AdBlocker: $customCount custom rule(s) applied"
-        else "Custom AdBlocker filters cleared"
+        if (customCount > 0) "Shield: $customCount custom rule(s) applied"
+        else "Custom Shield filters cleared"
       )
     }
   }
@@ -514,6 +491,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   fun setSearchEngine(engine: SearchEngine) { viewModelScope.launch { repository.preferences.setSearchEngine(engine) } }
   fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { repository.preferences.setThemeMode(mode) } }
+  fun markPlayerGestureHintSeen() { viewModelScope.launch { repository.preferences.setPlayerGestureHintSeen(true) } }
 
   fun showMessage(msg: String) { _toastMessage.value = msg }
   fun clearMessage() { _toastMessage.value = null }
@@ -572,6 +550,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun toggleAutoWireGuardOnLaunch(enabled: Boolean) = vpnCoordinator.toggleAutoWireGuardOnLaunch(enabled)
   fun toggleWireGuardKillSwitch(enabled: Boolean) = vpnCoordinator.toggleWireGuardKillSwitch(enabled)
   fun resetWireGuardKillSwitch() = vpnCoordinator.resetKillSwitch()
+  fun setPublicProxiesOptIn(enabled: Boolean) = vpnCoordinator.setPublicProxiesOptIn(enabled)
   fun markPublicProxyWarned() = vpnCoordinator.markPublicProxyWarned()
   fun toggleAutoProxyOnLaunch(enabled: Boolean) = vpnCoordinator.toggleAutoProxyOnLaunch(enabled)
   fun toggleAutoProxyFailover(enabled: Boolean) = vpnCoordinator.toggleAutoProxyFailover(enabled)
@@ -607,7 +586,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     mediaDownloader.cancelAllDownloads()
     mediaManager.closePlayer()
     mediaManager.release()
-    runCatching { app.stopService(Intent(app, VoltMediaService::class.java)) }
+    runCatching { app.stopService(Intent(app, NetCruiserMediaService::class.java)) }
 
     vpnCoordinator.shutdownAndWipeState()
     webViewPool.destroyAllTabs()

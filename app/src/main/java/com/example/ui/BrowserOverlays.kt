@@ -43,7 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.data.HttpsWarningState
 import com.example.ui.components.extractHost
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /** Full-pane interstitial warning for HTTPS-Only upgrade failures or plain HTTP over public relays. */
 @Composable
@@ -53,7 +53,7 @@ internal fun HttpsWarningOverlay(
   onGoBack: () -> Unit,
   onContinueInsecure: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
 
   Surface(
     color = MaterialTheme.colorScheme.background,
@@ -138,7 +138,7 @@ internal fun SitePermissionPromptDialog(
   prompt: SitePermissionPromptState,
   onDecision: (granted: Boolean, rememberForSite: Boolean) -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val permLabels = prompt.requestedTypes.joinToString(", ") { it.label }
 
   AlertDialog(
@@ -206,7 +206,7 @@ internal fun FindInPageBar(
   onFindPrev: (String) -> Unit,
   onClose: () -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   var query by remember { mutableStateOf("") }
 
   Surface(

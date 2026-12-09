@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
  */
 class BrowserRepository(
   private val database: AppDatabase,
-  val preferences: VoltPreferences,
+  val preferences: NetCruiserPreferences,
 ) {
   private val bookmarkDao = database.bookmarkDao()
   private val historyDao = database.historyDao()

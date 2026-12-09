@@ -5,14 +5,18 @@ import android.net.Uri
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import com.example.browser.DeviceTraceCleaner
+import com.example.browser.FaviconCache
 import com.example.browser.MediaSniffer
+import com.example.browser.NetCruiserDataSaver
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.browser.PlaylistResolver
-import com.example.browser.VoltSpeedEngine
 import com.example.browser.WebViewTabPool
+import com.example.browser.ublock.AdBlockLevel
 import com.example.browser.ublock.AdBlockSolution
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.DetectedMediaItem
 import com.example.data.MediaKind
+import com.example.data.NetCruiserPreferences
 import com.example.data.SearchEngine
 import com.example.data.SecureConfigCipher
 import com.example.media.MediaDownloader
@@ -41,22 +45,43 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `multi-solution adblocker enables ublock origin ghostery and adblock on startup supports per-solution toggles and prevents false positives`() {
+  fun `multi-solution adblocker defaults to Strict level supports Off Standard Strict and migrates legacy preferences`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     UBlockEngine.initialize(context)
-    UBlockEngine.updateConfiguration(
-      ublockOriginEnabled = true,
-      ghosteryEnabled = true,
-      adblockEnabled = true,
-      rawCustomRules = "",
-    )
+    UBlockEngine.updateProtectionLevel(AdBlockLevel.STRICT, rawCustomRules = "")
 
     val settings = com.example.data.BrowserSettings()
     assertTrue(settings.ublockEnabled)
-    assertTrue(settings.ublockOriginSolutionEnabled)
-    assertTrue(settings.ghosterySolutionEnabled)
-    assertTrue(settings.adblockSolutionEnabled)
-    assertEquals(3, settings.activeAdBlockSolutionsCount)
+    assertEquals(AdBlockLevel.STRICT, settings.adBlockLevel)
+
+    // Verify legacy preference migration preserves equivalent protection
+    assertEquals(
+      AdBlockLevel.STRICT,
+      NetCruiserPreferences.migrateLegacyAdBlockLevel(
+        ublockEnabled = true,
+        uboEnabled = true,
+        ghosteryEnabled = true,
+        adblockEnabled = true,
+      ),
+    )
+    assertEquals(
+      AdBlockLevel.STANDARD,
+      NetCruiserPreferences.migrateLegacyAdBlockLevel(
+        ublockEnabled = true,
+        uboEnabled = true,
+        ghosteryEnabled = false,
+        adblockEnabled = true,
+      ),
+    )
+    assertEquals(
+      AdBlockLevel.OFF,
+      NetCruiserPreferences.migrateLegacyAdBlockLevel(
+        ublockEnabled = false,
+        uboEnabled = true,
+        ghosteryEnabled = true,
+        adblockEnabled = true,
+      ),
+    )
 
     val stats = UBlockEngine.getStats()
     assertEquals(AdBlockSolution.entries.toSet(), stats.activeSolutions)
@@ -107,21 +132,21 @@ class ExampleRobolectricTest {
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://scripts.mediavine.com/tags/wrapper.js"), "https://news.example.com"))
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://go.ezoic.net/ezoic/ezoic.js"), "https://news.example.com"))
 
-    // Individual solution toggling works cleanly without breaking the other active solutions
-    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = false, adblockEnabled = true, rawCustomRules = "")
+    // Standard level disables aggressive Ghostery tracker heuristics while preserving uBO + Adblock
+    UBlockEngine.updateProtectionLevel(AdBlockLevel.STANDARD, rawCustomRules = "")
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://fpjs.io/v3/script.js"), "https://news.example.com"))
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://cdn.taboola.com/libtrc/loader.js"), "https://news.example.com"))
     assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break?key=1"), "https://www.youtube.com"))
-    val withoutGhosteryDocScript = UBlockEngine.documentStartScript(enabled = true, pageUrl = "https://news.example.com")
-    assertNotNull(withoutGhosteryDocScript)
-    assertFalse(withoutGhosteryDocScript!!.contains("globalPrivacyControl"))
+    val standardDocScript = UBlockEngine.documentStartScript(enabled = true, pageUrl = "https://news.example.com")
+    assertNotNull(standardDocScript)
+    assertFalse(standardDocScript!!.contains("globalPrivacyControl"))
 
-    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = false, rawCustomRules = "")
+    // Off level disables blocking & scripts
+    UBlockEngine.updateProtectionLevel(AdBlockLevel.OFF, rawCustomRules = "")
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://cdn.taboola.com/libtrc/loader.js"), "https://news.example.com"))
-    assertTrue(UBlockEngine.shouldBlock(Uri.parse("https://fpjs.io/v3/script.js"), "https://news.example.com"))
 
-    // Restore all 3 solutions
-    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = true, rawCustomRules = "")
+    // Restore Strict level
+    UBlockEngine.updateProtectionLevel(AdBlockLevel.STRICT, rawCustomRules = "")
 
     // Disabled state turns off blocking & scripts
     assertFalse(UBlockEngine.shouldBlock(Uri.parse("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"), enabled = false))
@@ -222,11 +247,11 @@ class ExampleRobolectricTest {
   fun `speed engine normalizes domains and search queries`() {
     assertEquals(
       "https://wikipedia.org",
-      VoltSpeedEngine.normalizeInputToUrl("wikipedia.org", SearchEngine.DUCKDUCKGO),
+      NetCruiserSpeedEngine.normalizeInputToUrl("wikipedia.org", SearchEngine.DUCKDUCKGO),
     )
     assertEquals(
       "https://duckduckgo.com/?q=android+media3",
-      VoltSpeedEngine.normalizeInputToUrl("android media3", SearchEngine.DUCKDUCKGO),
+      NetCruiserSpeedEngine.normalizeInputToUrl("android media3", SearchEngine.DUCKDUCKGO),
     )
   }
 
@@ -474,33 +499,33 @@ class ExampleRobolectricTest {
 
   @Test
   fun `data saver blocks heavy images webfonts prefetches and sourcemaps while allowing html pages svg icons and videos`() {
-    val (blockImg, imgBytes) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/hero.webp?w=1200"))
+    val (blockImg, imgBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/hero.webp?w=1200"))
     assertTrue(blockImg)
     assertTrue(imgBytes > 0L)
 
-    val (blockIco, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/favicon.ico"))
+    val (blockIco, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/favicon.ico"))
     assertTrue(blockIco)
-    assertTrue(com.example.browser.VoltDataSaver.isImageRequest(Uri.parse("https://cdn.example.com/favicon.ico")))
+    assertTrue(NetCruiserDataSaver.isImageRequest(Uri.parse("https://cdn.example.com/favicon.ico")))
 
-    val (blockFont, fontBytes) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://fonts.example.com/inter.woff2"))
+    val (blockFont, fontBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://fonts.example.com/inter.woff2"))
     assertTrue(blockFont)
     assertTrue(fontBytes > 0L)
 
     val (blockPrefetch, prefetchBytes) =
-      com.example.browser.VoltDataSaver.shouldBlockForDataSaver(
+      NetCruiserDataSaver.shouldBlockForDataSaver(
         Uri.parse("https://example.com/next-page.html"),
         mapOf("Sec-Purpose" to "prefetch"),
       )
     assertTrue(blockPrefetch)
     assertTrue(prefetchBytes > 0L)
 
-    val (blockSourceMap, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map"))
+    val (blockSourceMap, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map"))
     assertTrue(blockSourceMap)
 
-    val (blockSvg, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/icons/menu.svg"))
+    val (blockSvg, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/icons/menu.svg"))
     assertFalse(blockSvg)
 
-    val (blockVideo, _) = com.example.browser.VoltDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/clip.mp4"))
+    val (blockVideo, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/clip.mp4"))
     assertFalse(blockVideo)
   }
 
@@ -511,21 +536,21 @@ class ExampleRobolectricTest {
     assertTrue(com.example.data.AppThemeMode.entries.contains(com.example.data.AppThemeMode.ZEN_LIGHT))
     assertTrue(com.example.data.SearchEngine.entries.size >= 12)
     com.example.data.SearchEngine.entries.forEach { engine ->
-      val queryUrl = VoltSpeedEngine.normalizeInputToUrl("privacy browser", engine)
+      val queryUrl = NetCruiserSpeedEngine.normalizeInputToUrl("privacy browser", engine)
       assertNotNull(queryUrl)
       assertTrue(queryUrl!!.startsWith("https://"))
     }
     assertEquals(
       "https://priv.au/search?q=privacy+browser",
-      VoltSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.SEARXNG),
+      NetCruiserSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.SEARXNG),
     )
     assertEquals(
       "https://search.marginalia.nu/search?query=privacy+browser",
-      VoltSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.MARGINALIA),
+      NetCruiserSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.MARGINALIA),
     )
     assertEquals(
       "https://yacy.searchlab.eu/yacysearch.html?query=privacy+browser",
-      VoltSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.YACY),
+      NetCruiserSpeedEngine.normalizeInputToUrl("privacy browser", SearchEngine.YACY),
     )
   }
 
@@ -763,15 +788,15 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `volt speed engine validates prewarm hosts strictly`() {
-    assertTrue(VoltSpeedEngine.isValidPrewarmHost("wikipedia.org"))
-    assertTrue(VoltSpeedEngine.isValidPrewarmHost("localhost"))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost(""))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost("invalid host.com"))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost(".leadingdot.com"))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost("trailingdot.com."))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost("singlelabel"))
-    assertFalse(VoltSpeedEngine.isValidPrewarmHost("user@host.com"))
+  fun `speed engine validates prewarm hosts strictly`() {
+    assertTrue(NetCruiserSpeedEngine.isValidPrewarmHost("wikipedia.org"))
+    assertTrue(NetCruiserSpeedEngine.isValidPrewarmHost("localhost"))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost(""))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost("invalid host.com"))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost(".leadingdot.com"))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost("trailingdot.com."))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost("singlelabel"))
+    assertFalse(NetCruiserSpeedEngine.isValidPrewarmHost("user@host.com"))
   }
 
   @Test
@@ -783,21 +808,21 @@ class ExampleRobolectricTest {
 
     assertEquals(
       "https://en.wikipedia.org/wiki/Special:Search?search=android+compose",
-      VoltSpeedEngine.normalizeInputToUrl("android compose", SearchEngine.WIKIPEDIA),
+      NetCruiserSpeedEngine.normalizeInputToUrl("android compose", SearchEngine.WIKIPEDIA),
     )
     assertEquals(
       "https://priv.au/search?q=privacy",
-      VoltSpeedEngine.normalizeInputToUrl("privacy", SearchEngine.SEARXNG),
+      NetCruiserSpeedEngine.normalizeInputToUrl("privacy", SearchEngine.SEARXNG),
     )
     assertEquals(
       "https://wikipedia.org",
-      VoltSpeedEngine.normalizeInputToUrl("wikipedia.org", SearchEngine.DUCKDUCKGO),
+      NetCruiserSpeedEngine.normalizeInputToUrl("wikipedia.org", SearchEngine.DUCKDUCKGO),
     )
     assertEquals(
       "https://search.brave.com/search?q=compose+swipe",
-      VoltSpeedEngine.normalizeInputToUrl("compose swipe", SearchEngine.BRAVE),
+      NetCruiserSpeedEngine.normalizeInputToUrl("compose swipe", SearchEngine.BRAVE),
     )
-    assertNull(VoltSpeedEngine.normalizeInputToUrl("compose swipe", SearchEngine.BRAVE, forceUrlOnly = true))
+    assertNull(NetCruiserSpeedEngine.normalizeInputToUrl("compose swipe", SearchEngine.BRAVE, forceUrlOnly = true))
   }
 
   @Test
@@ -950,7 +975,7 @@ class ExampleRobolectricTest {
   fun `media sniffer and playlist resolver filter ads thumbnails previews and sub-1mb videos while download transport identifies retryables`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     UBlockEngine.initialize(context)
-    UBlockEngine.updateConfiguration(ublockOriginEnabled = true, ghosteryEnabled = true, adblockEnabled = true, rawCustomRules = "")
+    UBlockEngine.updateProtectionLevel(AdBlockLevel.STRICT, rawCustomRules = "")
 
     // Ads, thumbnails, hover previews, and sprites must be rejected cleanly
     assertNull(MediaSniffer.classifyUrl("https://cdn.example.com/thumbs/preview_360p.mp4", "https://example.com", "Preview"))
@@ -1089,5 +1114,33 @@ class ExampleRobolectricTest {
     }
     internalDownload.delete()
     extSavedDownload?.delete()
+  }
+
+  @Test
+  fun `favicon cache saves reads fallback urls and player gesture hint defaults to unseen`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val defaults = com.example.data.BrowserSettings()
+    assertFalse(defaults.hasSeenPlayerGestureHint)
+    assertFalse(defaults.publicScrapedProxiesEnabled)
+
+    assertEquals(
+      "https://wikipedia.org/favicon.ico",
+      FaviconCache.fallbackFaviconUrl("https://www.Wikipedia.org/wiki/Kotlin"),
+    )
+    assertNull(FaviconCache.fallbackFaviconUrl(""))
+    assertNull(FaviconCache.cachedFaviconFile(context, "https://uncached.example.org"))
+
+    val bmp = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val saved = FaviconCache.saveBitmapToDisk(context, "wikipedia.org", bmp)
+      assertNotNull(saved)
+      assertTrue(saved!!.exists())
+      val cached = FaviconCache.cachedFaviconFile(context, "https://www.wikipedia.org/wiki/Android")
+      assertNotNull(cached)
+      assertEquals(saved.absolutePath, cached!!.absolutePath)
+    } finally {
+      bmp.recycle()
+      File(context.cacheDir, "favicons").deleteRecursively()
+    }
   }
 }

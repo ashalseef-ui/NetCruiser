@@ -1,11 +1,11 @@
 # Keep Android entry points (Application, Activity, Services)
--keep class com.example.VoltBrowserApp { *; }
+-keep class com.example.NetCruiserApp { *; }
 -keep class com.example.MainActivity { *; }
--keep class com.example.media.VoltMediaService { *; }
+-keep class com.example.media.NetCruiserMediaService { *; }
 
 # Keep JavascriptInterface methods used by WebView media sniffer, touch context, and blob downloads
 -keepattributes *Annotation*,JavascriptInterface
--keepclassmembers class com.example.browser.VoltMediaJsBridge {
+-keepclassmembers class com.example.browser.NetCruiserMediaJsBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
 -keepclassmembers class * {

@@ -57,6 +57,7 @@ interface TabWebCallbacks {
   fun onHideFullscreenView()
   fun onMainFrameNetworkError(tabId: String, errorCode: Int, description: String)
   fun onContextMenuRequested(tabId: String, target: WebContextMenuTarget)
+  fun onLoginFormDetected(tabId: String, hasLoginForm: Boolean) {}
 }
 
 /**
@@ -66,9 +67,11 @@ interface TabWebCallbacks {
  */
 class WebViewTabPool(
   private val context: Context,
-  override val speedEngine: VoltSpeedEngine,
+  override val speedEngine: NetCruiserSpeedEngine,
   override val mainScope: CoroutineScope,
 ) : TabPoolRuntimeAccess {
+  override val appContext: Context
+    get() = context
   private data class AppliedWebSettings(
     val liteModeEnabled: Boolean,
     val darkWebEnabled: Boolean,
@@ -94,7 +97,7 @@ class WebViewTabPool(
 
   @Volatile override var currentSettings: BrowserSettings = BrowserSettings()
   @Volatile override var isKillSwitchBlocking: Boolean = false
-  override var proxyAuthTargetProvider: (() -> VoltSpeedEngine.ProxyAuthTarget?)? = null
+  override var proxyAuthTargetProvider: (() -> NetCruiserSpeedEngine.ProxyAuthTarget?)? = null
   var proxyCredentialsProvider: (() -> Pair<String, String>?)? = null
   override var isPublicRelayActiveProvider: (() -> Boolean)? = null
 
@@ -272,7 +275,7 @@ class WebViewTabPool(
     callbacks: TabWebCallbacks,
   ) {
     val jsBridge =
-      VoltMediaJsBridge(
+      NetCruiserMediaJsBridge(
         onDetected = { items -> mainScope.launch(Dispatchers.Main) { callbacks.onMediaDetected(tabId, items) } },
         currentPageUrlProvider = { currentUrls[tabId].orEmpty() },
         onBlobDownloaded = { dataUrl, suggestedName, mimeType ->
@@ -303,19 +306,22 @@ class WebViewTabPool(
                 mediaTitle = mediaTitle,
               )
         },
+        onLoginFormDetected = { hasLogin ->
+          mainScope.launch(Dispatchers.Main) { callbacks.onLoginFormDetected(tabId, hasLogin) }
+        },
       )
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       WebViewCompat.addWebMessageListener(
         webView,
-        "VoltMediaChannel",
+        "NetCruiserMediaChannel",
         setOf("*"),
       ) { _, message, _, _, _ ->
         val payload = message.data ?: return@addWebMessageListener
         jsBridge.handleWebMessage(payload)
       }
     } else {
-      webView.addJavascriptInterface(jsBridge, "VoltMediaBridge")
+      webView.addJavascriptInterface(jsBridge, "NetCruiserMediaBridge")
     }
   }
 

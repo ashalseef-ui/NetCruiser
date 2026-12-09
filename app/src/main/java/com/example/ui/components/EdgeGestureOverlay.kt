@@ -44,7 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -61,7 +61,7 @@ fun EdgeGestureOverlay(
   modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()

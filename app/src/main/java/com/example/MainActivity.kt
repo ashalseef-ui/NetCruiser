@@ -21,8 +21,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AppThemeMode
 import com.example.ui.BrowserViewModel
-import com.example.ui.VoltBrowserScreen
-import com.example.ui.theme.VoltBrowserTheme
+import com.example.ui.NetCruiserScreen
+import com.example.ui.theme.NetCruiserTheme
 
 /**
  * Single-activity Compose host configuring edge-to-edge system bars, Private-tab
@@ -80,8 +80,8 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      VoltBrowserTheme(themeMode = settings.themeMode) {
-        VoltBrowserScreen(
+      NetCruiserTheme(themeMode = settings.themeMode) {
+        NetCruiserScreen(
           viewModel = viewModel,
           isInPipMode = isInPipMode,
           onEnterPip = { enterVideoPipMode() },

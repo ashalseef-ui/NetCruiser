@@ -1,6 +1,6 @@
 package com.example.vpn.coordinator
 
-import com.example.browser.VoltSpeedEngine
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 internal class RelayTunnelController(
   private val repository: BrowserRepository,
-  private val speedEngine: VoltSpeedEngine,
+  private val speedEngine: NetCruiserSpeedEngine,
   private val relayManager: PublicRelayManager,
   private val scope: CoroutineScope,
   private val settingsFlow: StateFlow<BrowserSettings>,
@@ -41,6 +41,10 @@ internal class RelayTunnelController(
   }
 
   fun toggleAutoProxyOnLaunch(enabled: Boolean) {
+    if (enabled && !settingsFlow.value.publicScrapedProxiesEnabled) {
+      onShowMessage("Enable the Public Proxies opt-in first")
+      return
+    }
     scope.launch { repository.preferences.setAutoProxyOnLaunch(enabled) }
     if (enabled && stateFlow.value.activeRelay == null && !stateFlow.value.isWireGuardActive) {
       autoConnectFastestRelay(fastStartup = true)
@@ -70,6 +74,10 @@ internal class RelayTunnelController(
   }
 
   fun refreshPublicRelays() {
+    if (!settingsFlow.value.publicScrapedProxiesEnabled) {
+      onShowMessage("Public scraped proxies are off. Opt in to scan relays.")
+      return
+    }
     if (stateFlow.value.isFetchingRelays) return
     stateFlow.update {
       it.copy(
@@ -100,6 +108,12 @@ internal class RelayTunnelController(
   }
 
   fun autoConnectFastestRelay(reloadActiveTab: Boolean = false, fastStartup: Boolean = false) {
+    if (!settingsFlow.value.publicScrapedProxiesEnabled) {
+      if (!fastStartup) {
+        onShowMessage("Public scraped proxies are off. Opt in to connect.")
+      }
+      return
+    }
     if (stateFlow.value.isFetchingRelays || stateFlow.value.isConnectingRelay) return
     scope.launch {
       val stateSnapshot = stateFlow.value
@@ -193,6 +207,10 @@ internal class RelayTunnelController(
   }
 
   fun connectRelay(relay: PublicRelayNode, reloadActiveTab: Boolean = false) {
+    if (relay.isPublicFreeRelay && !settingsFlow.value.publicScrapedProxiesEnabled) {
+      onShowMessage("Public scraped proxies are off. Opt in to connect.")
+      return
+    }
     stateFlow.update {
       it.copy(
         isConnectingRelay = true,

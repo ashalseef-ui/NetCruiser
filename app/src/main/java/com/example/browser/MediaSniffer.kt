@@ -375,11 +375,12 @@ object MediaSniffer {
     get() = com.example.browser.media.MediaSnifferDomScript.domSnifferScript
 }
 
-class VoltMediaJsBridge(
+class NetCruiserMediaJsBridge(
   private val onDetected: (List<DetectedMediaItem>) -> Unit,
   private val currentPageUrlProvider: () -> String,
   private val onBlobDownloaded: (dataUrl: String, suggestedName: String, mimeType: String) -> Unit = { _, _, _ -> },
   private val onTouchTarget: (linkUrl: String?, linkText: String?, imageUrl: String?, mediaUrl: String?, mediaTitle: String?) -> Unit = { _, _, _, _, _ -> },
+  private val onLoginFormDetected: (Boolean) -> Unit = {},
 ) {
   fun handleWebMessage(rawMessage: String) {
     if (rawMessage.isBlank() || rawMessage.length > MAX_WEB_MESSAGE_CHARS) return
@@ -400,6 +401,10 @@ class VoltMediaJsBridge(
             handleTouchTargetObject(payload)
           }
         }
+        "loginFormDetected" -> {
+          val payload = envelope.optJSONObject("payload") ?: return
+          onLoginFormDetected(payload.optBoolean("hasLoginForm", false))
+        }
         "blobDownload" -> {
           val payload = envelope.optJSONObject("payload") ?: return
           onBlobDownloadData(
@@ -410,6 +415,11 @@ class VoltMediaJsBridge(
         }
       }
     }
+  }
+
+  @JavascriptInterface
+  fun onLoginFormDetected(hasLoginForm: Boolean) {
+    onLoginFormDetected.invoke(hasLoginForm)
   }
 
   @JavascriptInterface

@@ -2,7 +2,7 @@ package com.example.ui.viewmodel
 
 import com.example.browser.MediaSnifferCoordinator
 import com.example.browser.TabWebCallbacks
-import com.example.browser.VoltSpeedEngine
+import com.example.browser.NetCruiserSpeedEngine
 import com.example.browser.WebViewTabPool
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.BrowserSettings
@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
 
 /** Encapsulates tab creation, navigation, history back/forward, reloading, and tab closing. */
 internal class TabNavigationActions(
-  private val speedEngine: VoltSpeedEngine,
+  private val speedEngine: NetCruiserSpeedEngine,
   private val webViewPool: WebViewTabPool,
   private val mediaSnifferCoordinator: MediaSnifferCoordinator,
   private val tabWebCallbacksProvider: () -> TabWebCallbacks,
@@ -55,7 +55,7 @@ internal class TabNavigationActions(
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return
     val engine = overrideEngine ?: settingsProvider().searchEngine
-    val targetUrl = VoltSpeedEngine.normalizeInputToUrl(trimmed, engine) ?: return
+    val targetUrl = NetCruiserSpeedEngine.normalizeInputToUrl(trimmed, engine) ?: return
     val current = activeTabProvider()
     when (val decision = webViewPool.resolveOutgoingNavigation(current.id, targetUrl)) {
       WebViewTabPool.OutgoingNavigationDecision.BlockedByKillSwitch -> {
@@ -145,7 +145,7 @@ internal class TabNavigationActions(
   fun newTab(isIncognito: Boolean = false, initialUrl: String = "") {
     val resolvedInputUrl =
       if (initialUrl.isNotBlank()) {
-        VoltSpeedEngine.normalizeInputToUrl(initialUrl, settingsProvider().searchEngine).orEmpty()
+        NetCruiserSpeedEngine.normalizeInputToUrl(initialUrl, settingsProvider().searchEngine).orEmpty()
       } else {
         ""
       }

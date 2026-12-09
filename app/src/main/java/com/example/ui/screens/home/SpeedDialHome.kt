@@ -17,12 +17,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
-import com.example.ui.theme.LocalVoltColors
+import com.example.ui.theme.LocalNetCruiserColors
 
 /** Clean Start Page workspace combining NetCruiser status banner and pinned site tiles. */
 @Composable
 fun SpeedDialHome(
   isIncognito: Boolean,
+  isWideScreen: Boolean = false,
   settings: BrowserSettings,
   isVpnActive: Boolean,
   speedDialItems: List<BookmarkEntity>,
@@ -31,12 +32,11 @@ fun SpeedDialHome(
   onNewPrivateTab: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
   onOpenVpnSheet: () -> Unit,
-  onRequestExit: () -> Unit,
   onAddSpeedDialClick: () -> Unit,
   onLongPressTile: (BookmarkEntity) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalVoltColors.current
+  val voltColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val isLight = settings.themeMode == AppThemeMode.ZEN_LIGHT
 
@@ -60,7 +60,6 @@ fun SpeedDialHome(
         SpeedDialTopHeader(
           isIncognito = isIncognito,
           onNewPrivateTab = onNewPrivateTab,
-          onRequestExit = onRequestExit,
         )
       }
 
@@ -68,6 +67,7 @@ fun SpeedDialHome(
         SpeedDialHeroCard(
           isIncognito = isIncognito,
           isLight = isLight,
+          isWideScreen = isWideScreen,
           settings = settings,
           isVpnActive = isVpnActive,
           onOpenSecuritySheet = onOpenSecuritySheet,
@@ -78,6 +78,7 @@ fun SpeedDialHome(
       item {
         SpeedDialPinnedSection(
           speedDialItems = speedDialItems,
+          liteModeEnabled = settings.liteModeEnabled,
           haptics = haptics,
           onAddSpeedDialClick = onAddSpeedDialClick,
           onPrewarmUrl = onPrewarmUrl,
