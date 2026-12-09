@@ -181,8 +181,11 @@ fun TabSwitcherOverlay(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        val standardCount = tabs.count { !it.isIncognito }
-        val privateCount = tabs.count { it.isIncognito }
+        val (standardCount, privateCount) =
+          remember(tabs) {
+            val std = tabs.count { !it.isIncognito }
+            std to (tabs.size - std)
+          }
         listOf(
           Triple(0, "All (${tabs.size})", ncColors.brandAccent),
           Triple(1, "Standard ($standardCount)", MaterialTheme.colorScheme.onSurface),

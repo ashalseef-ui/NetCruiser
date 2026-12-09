@@ -71,6 +71,7 @@ internal fun VpnProxySectionCard(
   customProxyText: String,
   customProxyProtocol: String,
   availableCountries: List<String>,
+  enablePublicProxiesFeature: Boolean = com.example.BuildConfig.ENABLE_PUBLIC_PROXIES,
   onToggleDetails: () -> Unit,
   onToggleCustomInput: () -> Unit,
   onCustomProxyTextChange: (String) -> Unit,
@@ -133,7 +134,7 @@ internal fun VpnProxySectionCard(
               .clickable(onClick = onToggleDetails),
         ) {
           Text(
-            text = "Web Proxy",
+            text = if (enablePublicProxiesFeature) "Web Proxy" else "Custom Proxy",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
           )
@@ -169,7 +170,7 @@ internal fun VpnProxySectionCard(
           onCheckedChange = { enabled ->
             if (!enabled) {
               onDisconnectRelay()
-            } else if (settings.publicScrapedProxiesEnabled) {
+            } else if (enablePublicProxiesFeature && settings.publicScrapedProxiesEnabled) {
               runWithPublicProxyWarning {
                 if (!showDetails) onToggleDetails()
                 onAutoConnectFastestRelay()
@@ -254,46 +255,47 @@ internal fun VpnProxySectionCard(
             }
           }
 
-          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.5f))
+          if (enablePublicProxiesFeature) {
+            HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.5f))
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "Public Scraped Proxies (Optional)",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text =
-                  if (settings.publicScrapedProxiesEnabled) {
-                    "Public proxies are unencrypted and untrusted. Do not use for logins or payments."
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Public Scraped Proxies (Optional)",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text =
+                    if (settings.publicScrapedProxiesEnabled) {
+                      "Public proxies are unencrypted and untrusted. Do not use for logins or payments."
+                    } else {
+                      "Off by default — unencrypted, untrusted third-party lists."
+                    },
+                  style = MaterialTheme.typography.labelSmall,
+                  color =
+                    if (settings.publicScrapedProxiesEnabled) ncColors.amberAccent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = settings.publicScrapedProxiesEnabled,
+                onCheckedChange = { enable ->
+                  if (enable) {
+                    onRequestEnablePublicProxies()
                   } else {
-                    "Off by default — unencrypted, untrusted third-party lists."
-                  },
-                style = MaterialTheme.typography.labelSmall,
-                color =
-                  if (settings.publicScrapedProxiesEnabled) ncColors.amberAccent
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onSetPublicProxiesOptIn(false)
+                  }
+                },
+                modifier = Modifier.testTag("public_proxies_opt_in_switch"),
               )
             }
-            Switch(
-              checked = settings.publicScrapedProxiesEnabled,
-              onCheckedChange = { enable ->
-                if (enable) {
-                  onRequestEnablePublicProxies()
-                } else {
-                  onSetPublicProxiesOptIn(false)
-                }
-              },
-              modifier = Modifier.testTag("public_proxies_opt_in_switch"),
-            )
-          }
 
-          if (settings.publicScrapedProxiesEnabled) {
+            if (settings.publicScrapedProxiesEnabled) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -415,11 +417,12 @@ internal fun VpnProxySectionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
               )
-              Switch(
-                checked = settings.autoProxyOnLaunchEnabled,
-                onCheckedChange = onToggleAutoProxyOnLaunch,
-                modifier = Modifier.testTag("auto_proxy_startup_switch"),
-              )
+                Switch(
+                  checked = settings.autoProxyOnLaunchEnabled,
+                  onCheckedChange = onToggleAutoProxyOnLaunch,
+                  modifier = Modifier.testTag("auto_proxy_startup_switch"),
+                )
+              }
             }
           }
         }

@@ -6,6 +6,7 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import com.wireguard.crypto.KeyPair
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.net.Proxy
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
@@ -30,7 +31,10 @@ data class WireGuardConnectionInfo(
   val profileName: String,
 )
 
-class WireGuardManager(private val context: Context) {
+class WireGuardManager(
+  private val context: Context,
+  private val isKillSwitchBlocking: () -> Boolean = { false },
+) {
 
   private val backend: GoBackend by lazy { GoBackend(context.applicationContext) }
 
@@ -50,6 +54,12 @@ class WireGuardManager(private val context: Context) {
   private val directClient: OkHttpClient =
     OkHttpClient.Builder()
       .proxy(Proxy.NO_PROXY)
+      .addInterceptor { chain ->
+        if (isKillSwitchBlocking()) {
+          throw IOException("Blocked by NetCruiser VPN Kill Switch")
+        }
+        chain.proceed(chain.request())
+      }
       .connectTimeout(6, TimeUnit.SECONDS)
       .readTimeout(8, TimeUnit.SECONDS)
       .build()
@@ -57,6 +67,9 @@ class WireGuardManager(private val context: Context) {
   suspend fun registerCloudflareWarpConfig(): Result<String> =
     withContext(Dispatchers.IO) {
       runCatching {
+        if (isKillSwitchBlocking()) {
+          throw IOException("Blocked by NetCruiser VPN Kill Switch")
+        }
         val keyPair = KeyPair()
         val privateKeyB64 = keyPair.privateKey.toBase64()
         val publicKeyB64 = keyPair.publicKey.toBase64()

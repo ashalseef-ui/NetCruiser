@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
 import com.example.browser.ublock.AdBlockLevel
 import java.util.UUID
 
@@ -123,6 +124,7 @@ enum class MediaKind {
   PLAYLIST,
 }
 
+@Immutable
 data class DetectedMediaItem(
   val url: String,
   val title: String,
@@ -149,6 +151,7 @@ enum class DownloadStatus {
   CANCELLED,
 }
 
+@Immutable
 data class BrowserTabState(
   val id: String = UUID.randomUUID().toString(),
   val url: String = "",
@@ -179,11 +182,13 @@ enum class SitePermissionType(val label: String) {
   LOCATION("Location"),
 }
 
+@Immutable
 data class SiteHostOverride(
   val jsEnabled: Boolean? = null,
   val desktopMode: Boolean? = null,
 )
 
+@Immutable
 data class HttpsWarningState(
   val failedUrl: String,
   val fallbackHttpUrl: String,
@@ -196,6 +201,7 @@ enum class AppThemeMode(val displayName: String) {
   ZEN_LIGHT("Alabaster Paper"),
 }
 
+@Immutable
 data class BrowserSettings(
   val adBlockLevel: AdBlockLevel = AdBlockLevel.STRICT,
   val ublockCustomFilters: String = "",
@@ -222,11 +228,15 @@ data class BrowserSettings(
   val avgLoadTimeMs: Long = 0L,
   val measuredPageCount: Int = 0,
   val hasSeenPlayerGestureHint: Boolean = false,
+  val filterListManifestUrl: String = com.example.browser.ublock.FilterListUpdater.DEFAULT_MANIFEST_URL,
+  val filterListVersion: String = "Bundled",
+  val filterListLastUpdatedMs: Long = 0L,
 ) {
   val ublockEnabled: Boolean
     get() = adBlockLevel != AdBlockLevel.OFF
 }
 
+@Immutable
 data class WebContextMenuTarget(
   val pageUrl: String = "",
   val linkUrl: String? = null,

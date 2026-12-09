@@ -4,25 +4,23 @@ NetCruiser is a privacy-focused Android web browser built with Kotlin and Jetpac
 
 ## Implemented Features
 - **Multi-Tab WebView Pool & Private Tab Protection**: Fast tab switching, isolated private/incognito sessions (`LOAD_NO_CACHE`, separate WebView profile cookies when supported, and dynamic `FLAG_SECURE` screenshot/recents blocking), Forward navigation controls, plus edge & omnibox-handle swipe gestures.
-- **Media Studio (Sniffer, Cinema Player & Multi-Stream WorkManager Downloader)**: Detects direct MP4/WebM/HLS/DASH streams in WebView pages, includes a unified multi-select **Open Device Media** picker, supports Media3 playback with Picture-in-Picture, first-run & `?`-accessible gesture hints (brightness, volume, seek, 2x hold, lock), and accelerates large direct downloads across up to 8 parallel HTTP `Range` segments via a persistent `WorkManager` queue (with per-chunk `.segmeta` resume), `data:` URL decoding, and local adaptive stream `.mp4` remuxing.
-- **Built-in WireGuard & Web Proxy**:
-  - WireGuard VPN via Cloudflare WARP (experimental registration endpoint) or imported `.conf` profiles, with IPv6 `::/0` routing and browser-level drop detection Kill Switch.
-  - Custom HTTP/SOCKS5 proxy entry as the primary proxy path, plus optional **Public Scraped Proxies** (OFF by default behind explicit opt-in and plain-HTTP safety warnings).
-- **NetCruiser AdBlocker (Unified Levels, Enabled on Startup)**: Single unified engine (`Off` / `Standard` / `Strict`, defaulting to `Strict`) combining EasyList/EasyPrivacy/uBO/Ghostery-style network & exception rules, `$removeparam` tracking query stripping, MIME-aware CORS surrogates, cosmetic element hiding, `##+js(...)` scriptlets, per-site pause toggles, and a collapsed **Advanced** custom My Filters editor.
-- **Data Saver & Media Compatibility**: Skips remote images (returning a `200 OK` 1x1 transparent GIF placeholder) and webfonts, paired in Settings with per-site Media Compatibility Mode and global/per-site Desktop Mode overrides.
-- **Security, Autofill & Trace Hygiene**: AES-256-GCM credential encryption at rest via `AndroidKeyStore`, optional HTTPS-Only upgrade mode with fallback warnings, contextual **Fill login** chip & Menu action when login forms are detected, per-site Camera/Microphone/Location permission prompts, hardened `WebMessageListener` JS bridge, and one-tap **Exit & Erase** trace cleanup.
-- **Graphite Ember & Alabaster Paper UI**: Dual dark/light Material 3 themes with a compact Start Page featuring cached favicons (`FaviconCache`), Pin Current Tab / From Bookmarks actions, a bottom Omnibox Dock on phones, a top omnibox + adaptive `NavigationRail` on tablets, and a split quick-actions Menu + dedicated Settings sheet.
+- **Startup Speed, Macrobenchmark & Baseline Profile**: Deferred post-first-frame warm-up (`ReportDrawn()`), precompiled on-disk uBlock binary index loaded off the main thread, 150 MB HTTP disk cache (`LOAD_DEFAULT`), single-candidate omnibox pre-warming, `@Immutable` state models, `profileinstaller`, and a `:benchmark` Macrobenchmark + Baseline Profile module (see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
+- **Media Studio (Sniffer, Cinema Player with FFmpeg Audio & Multi-Stream WorkManager Downloader)**: Detects direct MP4/WebM/HLS/DASH streams in WebView pages, includes a unified multi-select **Open Device Media** picker, supports Media3 playback with Picture-in-Picture, hardware HEVC/AV1 video decode + `org.jellyfin.media3:media3-ffmpeg-decoder` audio decode (AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC), external `.srt`/`.ass`/`.vtt` subtitles with live font size & bottom-margin controls, and accelerates large direct downloads across up to 8 parallel HTTP `Range` segments via `WorkManager` (see [`docs/MEDIA_TEST_PLAN.md`](docs/MEDIA_TEST_PLAN.md)).
+- **NetCruiser AdBlocker (Page + Service Worker Coverage)**: Single unified engine (`Off` / `Standard` / `Strict`, defaulting to `Strict`) wired across both `WebViewClient` and `ServiceWorkerControllerCompat`, with daily Wi-Fi WorkManager filter-list updates over HTTPS (ETag/`If-None-Match`, SHA-256 verification, atomic swap & rollback), `$removeparam` stripping, MIME-aware CORS surrogates, cosmetic hiding, and `##+js(...)` scriptlets.
+- **Built-in WireGuard & Custom Proxy (Advanced)**:
+  - WireGuard VPN via Cloudflare WARP or imported `.conf` profiles, with IPv6 `::/0` routing and browser-level Kill Switch (blocking WebView, WebRTC, WebSocket, and OkHttp clients).
+  - User-supplied Custom HTTP/SOCKS5 proxy entry; optional **Public Scraped Proxies** are stripped from release builds behind `BuildConfig.ENABLE_PUBLIC_PROXIES = false` (debug-only opt-in).
+- **Security, Opt-In Data Saver & Trace Hygiene**: **HTTPS-Only Mode** defaults **ON**, **Super Data Saver** is opt-in (**OFF** by default), downloads enforce single-use nonce validation for blob bridges and user confirmation for non-gesture downloads, `WebMessageListener` origins are scoped to the top-frame origin, `MediaSession` validates caller package/UID, and `NetCruiser` clears traces on **Exit & Erase**.
 
 ## Architecture & Documentation
-See [PRD_TRD.md](PRD_TRD.md) for the complete Product & Technical Requirements Specification.
+- Product & Technical Spec: [PRD_TRD.md](PRD_TRD.md)
+- Startup & Indexing Benchmarks: [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+- Media Format Test Plan: [docs/MEDIA_TEST_PLAN.md](docs/MEDIA_TEST_PLAN.md)
+- Play Store & Policy Checklist: [docs/PLAY_STORE_CHECKLIST.md](docs/PLAY_STORE_CHECKLIST.md)
 
 ## Build Steps
-1. **Debug Keystore Requirement**: `app/build.gradle.kts` signs debug builds using `app/debug.keystore`. If `app/debug.keystore` is not present locally (e.g., on a fresh clone), decode the checked-in base64 keystore before building, or generate a local debug keystore:
-   ```bash
-   base64 -d app/debug.keystore.base64 > app/debug.keystore
-   ```
-   *(AI Studio build environments also provision `debug.keystore` automatically; do not commit raw secrets or `local.properties`.)*
-2. **Application ID**: Before publishing your own build, update `applicationId` in `app/build.gradle.kts` to your own unique package name.
+1. **Application ID**: Configured as `com.netcruiser.browser` (`namespace = "com.example"`).
+2. **Release Signing**: Set environment variables `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` before running release packaging (`my-upload-key.jks` is not checked into source control).
 3. Build from command line or Android Studio:
    ```bash
    ./gradlew assembleDebug
@@ -31,11 +29,6 @@ See [PRD_TRD.md](PRD_TRD.md) for the complete Product & Technical Requirements S
    ```bash
    ./gradlew :app:testDebugUnitTest :app:lintDebug
    ```
-
-## Privacy Notes
-- Browsing history is not persisted across sessions; private tabs use `LOAD_NO_CACHE`, protect recents thumbnails via `FLAG_SECURE`, and isolate session permissions.
-- Imported WireGuard configs and WARP keys are encrypted with AES-256-GCM backed by AndroidKeyStore; if the keystore cannot encrypt or decrypt, plaintext is not saved silently.
-- True system-wide Always-on VPN lockdown must be enabled in Android system VPN settings.
 
 ## License
 [MIT License](LICENSE)

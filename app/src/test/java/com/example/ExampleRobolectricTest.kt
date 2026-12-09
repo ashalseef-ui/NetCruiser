@@ -499,34 +499,19 @@ class ExampleRobolectricTest {
 
   @Test
   fun `data saver blocks heavy images webfonts prefetches and sourcemaps while allowing html pages svg icons and videos`() {
-    val (blockImg, imgBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/hero.webp?w=1200"))
-    assertTrue(blockImg)
-    assertTrue(imgBytes > 0L)
-
-    val (blockIco, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/favicon.ico"))
-    assertTrue(blockIco)
+    assertTrue(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/hero.webp?w=1200")))
+    assertTrue(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/favicon.ico")))
     assertTrue(NetCruiserDataSaver.isImageRequest(Uri.parse("https://cdn.example.com/favicon.ico")))
-
-    val (blockFont, fontBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://fonts.example.com/inter.woff2"))
-    assertTrue(blockFont)
-    assertTrue(fontBytes > 0L)
-
-    val (blockPrefetch, prefetchBytes) =
+    assertTrue(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://fonts.example.com/inter.woff2")))
+    assertTrue(
       NetCruiserDataSaver.shouldBlockForDataSaver(
         Uri.parse("https://example.com/next-page.html"),
         mapOf("Sec-Purpose" to "prefetch"),
       )
-    assertTrue(blockPrefetch)
-    assertEquals(0L, prefetchBytes)
-
-    val (blockSourceMap, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map"))
-    assertTrue(blockSourceMap)
-
-    val (blockSvg, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/icons/menu.svg"))
-    assertFalse(blockSvg)
-
-    val (blockVideo, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/clip.mp4"))
-    assertFalse(blockVideo)
+    )
+    assertTrue(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map")))
+    assertFalse(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/icons/menu.svg")))
+    assertFalse(NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/clip.mp4")))
   }
 
   @Test
@@ -1069,7 +1054,7 @@ class ExampleRobolectricTest {
         override fun onTitleReceived(tabId: String, title: String) = Unit
         override fun onTrackerBlocked(tabId: String, bytesSaved: Long) = Unit
         override fun onMediaDetected(tabId: String, items: List<DetectedMediaItem>) = Unit
-        override fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String, hasUserGesture: Boolean, tabId: String) = Unit
+        override fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String, hasUserGesture: Boolean, tabId: String, contentLengthBytes: Long) = Unit
         override fun onOpenNewTabRequested(url: String) = Unit
         override fun onCreatePopupTabRequested(isIncognito: Boolean): String? = null
         override fun onHttpsUpgradeFailed(tabId: String, failedHttpsUrl: String, fallbackHttpUrl: String, reason: String) = Unit
@@ -1232,6 +1217,12 @@ class ExampleRobolectricTest {
       assertTrue(killScript.contains("RTCPeerConnection"))
       assertTrue(killScript.contains("webkitRTCPeerConnection"))
       assertTrue(killScript.contains("mozRTCPeerConnection"))
+      assertTrue(killScript.contains("getUserMedia"))
+
+      val wgManager = com.example.vpn.WireGuardManager(context, isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking })
+      val warpResult = wgManager.registerCloudflareWarpConfig()
+      assertTrue(warpResult.isFailure)
+      assertTrue(warpResult.exceptionOrNull()?.message.orEmpty().contains("Kill Switch", ignoreCase = true))
 
       speedEngine.shutdown()
     }
@@ -1239,7 +1230,7 @@ class ExampleRobolectricTest {
   @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
   @Test
   fun `media service caller validation allows own app and system controllers while rejecting untrusted callers`() {
-    val myPkg = "com.aistudio.voltbrowser.xkqvmw"
+    val myPkg = "com.netcruiser.browser"
     val myUid = 10150
 
     val ownController =

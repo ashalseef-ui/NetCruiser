@@ -48,6 +48,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"

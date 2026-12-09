@@ -12,6 +12,8 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.browser.ublock.UBlockEngine
+import com.example.browser.webview.NetCruiserServiceWorkerController
+import com.example.browser.webview.ServiceWorkerRuntimeAccess
 import com.example.browser.webview.TabPermissionBridge
 import com.example.browser.webview.TabPoolRuntimeAccess
 import com.example.browser.webview.TabWebClientFactory
@@ -46,6 +48,7 @@ interface TabWebCallbacks {
     mimeType: String,
     hasUserGesture: Boolean = false,
     tabId: String = "",
+    contentLengthBytes: Long = -1L,
   )
   fun onOpenNewTabRequested(url: String)
   fun onCreatePopupTabRequested(isIncognito: Boolean): String?
@@ -106,6 +109,9 @@ class WebViewTabPool(
   override val publicProxyHttpBypassHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val siteHostOverrides = ConcurrentHashMap<String, SiteHostOverride>()
   override val permissionBridge = TabPermissionBridge()
+  private var standbyStandardWebView: WebView? = null
+  var standbyWebViewsCreatedCount: Int = 0
+    private set
 
   @Volatile override var currentSettings: BrowserSettings = BrowserSettings()
   @Volatile override var isKillSwitchBlocking: Boolean = false
@@ -113,6 +119,24 @@ class WebViewTabPool(
   override var proxyAuthTargetProvider: (() -> NetCruiserSpeedEngine.ProxyAuthTarget?)? = null
   var proxyCredentialsProvider: (() -> Pair<String, String>?)? = null
   override var isPublicRelayActiveProvider: (() -> Boolean)? = null
+  var activePageUrlProvider: (() -> String)? = null
+  var serviceWorkerBlockedCallback: ((Long) -> Unit)? = null
+
+  init {
+    NetCruiserServiceWorkerController.bindRuntime(
+      object : ServiceWorkerRuntimeAccess {
+        override fun currentSettings(): BrowserSettings = this@WebViewTabPool.currentSettings
+        override fun isKillSwitchBlocking(): Boolean = this@WebViewTabPool.isKillSwitchBlocking
+        override fun activePageUrl(): String =
+          activePageUrlProvider?.invoke().orEmpty().ifBlank {
+            currentUrls.values.lastOrNull().orEmpty()
+          }
+        override fun onServiceWorkerTrackerBlocked(bytesSaved: Long) {
+          serviceWorkerBlockedCallback?.invoke(bytesSaved)
+        }
+      }
+    )
+  }
 
   override fun markUserGesture(tabId: String) {
     lastUserGestureTimestamps[tabId] = System.currentTimeMillis()
@@ -259,30 +283,39 @@ class WebViewTabPool(
       evictEldestWebView(excludingTabId = tabId)
     }
 
-    val webView = WebView(context)
-    webView.layoutParams =
-      ViewGroup.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.MATCH_PARENT,
-      )
+    NetCruiserServiceWorkerController.installIfSupported()
+    val webView =
+      if (!isIncognito && standbyStandardWebView != null) {
+        standbyStandardWebView!!.also { standbyStandardWebView = null }
+      } else {
+        WebView(context).apply {
+          layoutParams =
+            ViewGroup.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT,
+              ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+      }
 
     if (isIncognito) {
       incognitoTabIds.add(tabId)
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-        runCatching {
+      runCatching {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
           WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)
           val profile = ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE_NAME)
           profile.cookieManager.setAcceptCookie(true)
           profile.cookieManager.setAcceptThirdPartyCookies(webView, false)
-        }.onFailure {
+        } else {
           CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         }
-      } else {
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+      }.onFailure {
+        runCatching { CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false) }
       }
     } else {
-      CookieManager.getInstance().setAcceptCookie(true)
-      CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+      runCatching {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+      }
     }
 
     val initialOverride = getSiteOverrideForUrl(fallbackUrl)
@@ -368,7 +401,9 @@ class WebViewTabPool(
       )
     tabMediaBridges[tabId] = jsBridge
 
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+    val webMessageSupported =
+      runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrDefault(false)
+    if (webMessageSupported) {
       syncWebMessageListenerOrigin(tabId, webView, initialUrl)
     } else {
       webView.addJavascriptInterface(jsBridge, WEB_BRIDGE_JS_NAME)
@@ -381,7 +416,9 @@ class WebViewTabPool(
   }
 
   override fun syncWebMessageListenerOrigin(tabId: String, webView: WebView, url: String?) {
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    val supported =
+      runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrDefault(false)
+    if (!supported) return
     val jsBridge = tabMediaBridges[tabId] ?: return
     val targetOriginRule = resolveTopFrameOriginRule(url)
     if (appliedWebMessageOrigins.containsKey(tabId) && appliedWebMessageOrigins[tabId] == targetOriginRule) {
@@ -414,7 +451,9 @@ class WebViewTabPool(
     webView: WebView,
     siteOverride: SiteHostOverride?,
   ) {
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+    val docStartSupported =
+      runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false)
+    if (!docStartSupported) return
     val jsAllowed = siteOverride?.jsEnabled ?: true
     val ublockActive = jsAllowed && currentSettings.ublockEnabled
     val killSwitchActive = isKillSwitchBlocking
@@ -457,7 +496,48 @@ class WebViewTabPool(
     }
   }
 
-  @OptIn(WebViewCompat.ExperimentalSaveState::class)
+  fun prewarmSingleStandbyWebView(): Boolean {
+    if (isKillSwitchBlocking || standbyStandardWebView != null || webViews.isNotEmpty()) {
+      return false
+    }
+    return runCatching {
+      runCatching { NetCruiserServiceWorkerController.installIfSupported() }
+      val wv = WebView(context)
+      wv.layoutParams =
+        ViewGroup.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+      runCatching {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+      }
+      runCatching {
+        speedEngine.configureWebViewSettings(
+          wv,
+          currentSettings,
+          isIncognito = false,
+          siteOverride = null,
+        )
+      }
+      standbyStandardWebView = wv
+      standbyWebViewsCreatedCount++
+      true
+    }.getOrDefault(false)
+  }
+
+  private fun destroyStandbyWebView() {
+    val wv = standbyStandardWebView ?: return
+    standbyStandardWebView = null
+    runCatching {
+      (wv.parent as? ViewGroup)?.removeView(wv)
+      wv.stopLoading()
+      speedEngine.wipeEphemeralCacheAndStorage(wv, wipeGlobalProfileStorage = false)
+      wv.removeAllViews()
+      wv.destroy()
+    }
+  }
+
   @androidx.annotation.OptIn(markerClass = [WebViewCompat.ExperimentalSaveState::class])
   private fun evictEldestWebView(excludingTabId: String) {
     val eldestEntry = webViews.entries.firstOrNull { it.key != excludingTabId } ?: return
@@ -465,7 +545,7 @@ class WebViewTabPool(
     val wv = webViews.remove(evictId) ?: return
     val stateBundle = Bundle()
     val saved =
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+      if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE) }.getOrDefault(false)) {
         runCatching { WebViewCompat.saveState(wv, stateBundle, MAX_SAVED_STATE_BYTES, false) }.isSuccess
       } else {
         wv.saveState(stateBundle) != null
@@ -473,12 +553,12 @@ class WebViewTabPool(
     if (saved && !stateBundle.isEmpty) {
       savedStateBundles[evictId] = stateBundle
     }
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+    if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false)) {
       runCatching { documentStartScriptHandlers.remove(evictId)?.remove() }
     } else {
       documentStartScriptHandlers.remove(evictId)
     }
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+    if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrDefault(false)) {
       runCatching { WebViewCompat.removeWebMessageListener(wv, WEB_MESSAGE_CHANNEL_NAME) }
     }
     appliedWebMessageOrigins.remove(evictId)
@@ -524,8 +604,8 @@ class WebViewTabPool(
   }
 
   private fun wipePrivateProfileStorage() {
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-      runCatching {
+    runCatching {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
         val profile = ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE_NAME)
         profile.cookieManager.removeAllCookies(null)
         profile.cookieManager.removeSessionCookies(null)
@@ -545,6 +625,7 @@ class WebViewTabPool(
     upgradedFromHttpTabs.clear()
     syncAdBlockerScripts()
     webViews.values.forEach { speedEngine.wipeEphemeralCacheAndStorage(it, wipeGlobalProfileStorage = false) }
+    standbyStandardWebView?.let { speedEngine.wipeEphemeralCacheAndStorage(it, wipeGlobalProfileStorage = false) }
     wipePrivateProfileStorage()
     speedEngine.wipeEphemeralCacheAndStorage(null, wipeGlobalProfileStorage = true)
   }
@@ -552,7 +633,7 @@ class WebViewTabPool(
   fun destroyTab(tabId: String) {
     savedStateBundles.remove(tabId)
     val wasIncognito = incognitoTabIds.remove(tabId)
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+    if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false)) {
       runCatching { documentStartScriptHandlers.remove(tabId)?.remove() }
     } else {
       documentStartScriptHandlers.remove(tabId)
@@ -562,7 +643,7 @@ class WebViewTabPool(
     tabMediaBridges.remove(tabId)?.clearPendingBlobNonces()
     lastUserGestureTimestamps.remove(tabId)
     webViews.remove(tabId)?.let { wv ->
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrDefault(false)) {
         runCatching { WebViewCompat.removeWebMessageListener(wv, WEB_MESSAGE_CHANNEL_NAME) }
       }
       (wv.parent as? ViewGroup)?.removeView(wv)
@@ -584,6 +665,7 @@ class WebViewTabPool(
   }
 
   fun destroyAllTabs() {
+    destroyStandbyWebView()
     val ids = webViews.keys.toList()
     ids.forEach { destroyTab(it) }
     savedStateBundles.clear()

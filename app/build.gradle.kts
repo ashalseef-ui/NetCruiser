@@ -10,7 +10,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.voltbrowser.xkqvmw"
+    applicationId = "com.netcruiser.browser"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -41,18 +41,26 @@ android {
     release {
       isCrunchPngs = false
       isMinifyEnabled = true
+      buildConfigField("boolean", "ENABLE_PUBLIC_PROXIES", "false")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("boolean", "ENABLE_PUBLIC_PROXIES", "true")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
       ndk {
         abiFilters += listOf("arm64-v8a", "x86_64")
       }
+    }
+    create("benchmark") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("release")
+      isDebuggable = false
     }
   }
   compileOptions {
@@ -108,6 +116,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.webkit)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.exoplayer.hls)
   implementation(libs.androidx.media3.exoplayer.dash)
@@ -116,6 +125,7 @@ dependencies {
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.media3.datasource.okhttp)
   implementation(libs.androidx.media3.transformer)
+  implementation(libs.jellyfin.media3.ffmpeg.decoder)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   implementation(libs.kotlinx.coroutines.android)

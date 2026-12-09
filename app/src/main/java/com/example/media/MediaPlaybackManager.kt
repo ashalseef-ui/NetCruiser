@@ -3,6 +3,7 @@ package com.example.media
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -42,6 +43,7 @@ enum class MediaTrackType {
   SUBTITLE,
 }
 
+@Immutable
 data class SelectableTrackOption(
   val groupIndex: Int,
   val trackIndex: Int,
@@ -51,6 +53,7 @@ data class SelectableTrackOption(
   val isSelected: Boolean = false,
 )
 
+@Immutable
 data class MediaPlayerUiState(
   val isVisible: Boolean = false,
   val isMinimized: Boolean = false,
@@ -76,10 +79,16 @@ data class MediaPlayerUiState(
   val subtitleTracks: List<SelectableTrackOption> = emptyList(),
   val subtitlesDisabled: Boolean = false,
   val externalSubtitleName: String? = null,
+  val subtitleTextSizeSp: Float = DEFAULT_SUBTITLE_TEXT_SIZE_SP,
+  val subtitleBottomPaddingFraction: Float = DEFAULT_SUBTITLE_BOTTOM_PADDING_FRACTION,
   val sleepTimerRemainingMs: Long? = null,
   val sleepTimerSelectedMinutes: Int? = null,
   val errorMessage: String? = null,
 ) {
+  companion object {
+    const val DEFAULT_SUBTITLE_TEXT_SIZE_SP = 18f
+    const val DEFAULT_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.08f
+  }
   val hasNextInQueue: Boolean
     get() = queue.size > 1 && currentQueueIndex < queue.lastIndex
 
@@ -409,6 +418,25 @@ class MediaPlaybackManager(
         .clearOverridesOfType(C.TRACK_TYPE_TEXT)
         .build()
     syncTracksFromController(controller, controller.currentTracks)
+  }
+
+  fun setSubtitleTextSizeSp(sizeSp: Float) {
+    val clamped = sizeSp.coerceIn(12f, 32f)
+    _uiState.update { it.copy(subtitleTextSizeSp = clamped) }
+  }
+
+  fun setSubtitleBottomPaddingFraction(fraction: Float) {
+    val clamped = fraction.coerceIn(0.02f, 0.28f)
+    _uiState.update { it.copy(subtitleBottomPaddingFraction = clamped) }
+  }
+
+  fun resetSubtitleStyle() {
+    _uiState.update {
+      it.copy(
+        subtitleTextSizeSp = MediaPlayerUiState.DEFAULT_SUBTITLE_TEXT_SIZE_SP,
+        subtitleBottomPaddingFraction = MediaPlayerUiState.DEFAULT_SUBTITLE_BOTTOM_PADDING_FRACTION,
+      )
+    }
   }
 
   fun attachExternalSubtitle(uri: Uri, displayName: String, contentResolverMime: String?) {

@@ -61,8 +61,10 @@ fun SecurityTelemetrySheet(
   tab: BrowserTabState,
   settings: BrowserSettings,
   sessionDataUsedBytes: Long = 0L,
+  isUpdatingFilterLists: Boolean = false,
   onSelectAdBlockLevel: (AdBlockLevel) -> Unit = {},
   onSaveCustomFilters: (String) -> Unit = {},
+  onUpdateFilterLists: (String) -> Unit = {},
   onToggleHttpsOnly: (Boolean) -> Unit,
   onToggleDarkWeb: (Boolean) -> Unit,
   onToggleSiteAdBlockPause: () -> Unit = {},
@@ -171,8 +173,10 @@ fun SecurityTelemetrySheet(
         tab = tab,
         siteHost = siteHost,
         settings = settings,
+        isUpdatingFilters = isUpdatingFilterLists,
         onSelectLevel = onSelectAdBlockLevel,
         onSaveCustomFilters = onSaveCustomFilters,
+        onUpdateFilterLists = onUpdateFilterLists,
       )
 
       Surface(

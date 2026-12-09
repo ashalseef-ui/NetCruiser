@@ -11,10 +11,6 @@ object NetCruiserDataSaver {
   private val fontExtensions = setOf("woff", "woff2", "ttf", "otf", "eot")
   private val bloatExtensions = setOf("map")
 
-  const val ESTIMATED_IMAGE_BYTES = 125_000L // ~125 KB per image
-  const val ESTIMATED_FONT_BYTES = 55_000L   // ~55 KB per webfont
-  const val ESTIMATED_BLOAT_BYTES = 95_000L // ~95 KB source maps / non-essential assets
-
   private val TRANSPARENT_GIF_BYTES = byteArrayOf(
     0x47.toByte(), 0x49.toByte(), 0x46.toByte(), 0x38.toByte(), 0x39.toByte(), 0x61.toByte(), 0x01.toByte(), 0x00.toByte(), 0x01.toByte(), 0x00.toByte(),
     0x80.toByte(), 0x00.toByte(), 0x00.toByte(), 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x21.toByte(),
@@ -33,8 +29,8 @@ object NetCruiserDataSaver {
     return acceptHeader.contains("image/")
   }
 
-  fun shouldBlockForDataSaver(uri: Uri?, headers: Map<String, String> = emptyMap()): Pair<Boolean, Long> {
-    uri ?: return false to 0L
+  fun shouldBlockForDataSaver(uri: Uri?, headers: Map<String, String> = emptyMap()): Boolean {
+    uri ?: return false
     val purposeHeader =
       headers.entries.firstOrNull {
         it.key.equals("Purpose", true) ||
@@ -42,30 +38,19 @@ object NetCruiserDataSaver {
           it.key.equals("X-Purpose", true)
       }?.value.orEmpty().lowercase(Locale.US)
     if (purposeHeader.contains("prefetch") || purposeHeader.contains("prerender") || purposeHeader.contains("preview")) {
-      return true to 0L
+      return true
     }
 
     val cleanPath = uri.toString().substringBefore('?').substringBefore('#').lowercase(Locale.US)
     val ext = cleanPath.substringAfterLast('.', "")
     val acceptHeader = headers.entries.firstOrNull { it.key.equals("Accept", true) }?.value.orEmpty().lowercase(Locale.US)
 
-    if (ext in bloatExtensions) {
-      return true to ESTIMATED_BLOAT_BYTES
-    }
-    if (ext == "svg") {
-      return false to 0L
-    }
+    if (ext in bloatExtensions) return true
+    if (ext == "svg") return false
 
     val isImage = ext in imageExtensions || acceptHeader.contains("image/")
     val isFont = ext in fontExtensions || acceptHeader.contains("font/")
-
-    if (isImage) {
-      return true to ESTIMATED_IMAGE_BYTES
-    }
-    if (isFont) {
-      return true to ESTIMATED_FONT_BYTES
-    }
-    return false to 0L
+    return isImage || isFont
   }
 
   /**

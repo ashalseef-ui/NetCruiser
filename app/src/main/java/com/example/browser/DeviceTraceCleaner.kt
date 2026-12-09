@@ -39,6 +39,7 @@ object DeviceTraceCleaner {
 
     // 2. Internal & code caches
     deleteDirectoryContents(context.cacheDir)
+    FaviconCache.clearMemoryIndex()
     deleteDirectoryContents(context.codeCacheDir)
     deleteDirectoryContents(context.noBackupFilesDir)
 
@@ -48,9 +49,13 @@ object DeviceTraceCleaner {
       context.getExternalFilesDirs(null).forEach { deleteDirectoryContents(it) }
     }
 
-    // 4. Internal filesDir (preserve DataStore dir and optionally downloaded files on session-only exit)
+    // 4. Internal filesDir (preserve DataStore dir, downloaded filter lists & downloads on session-only exit)
     val preservedInternalDirs =
-      if (preserveSavedDownloads) setOf("datastore", "downloads") else setOf("datastore")
+      if (preserveSavedDownloads) {
+        setOf("datastore", "downloads", "ublock_filters", "ublock_index")
+      } else {
+        setOf("datastore")
+      }
     deleteDirectoryContents(context.filesDir, excludedNames = preservedInternalDirs)
 
     // 5. Chromium / WebView internal directories & leftover shared_prefs XMLs

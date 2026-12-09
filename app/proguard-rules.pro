@@ -26,8 +26,18 @@
 }
 
 # Media3 / ExoPlayer (consumer rules inside androidx.media3 AARs handle internal components;
-# keep only the MediaSessionService entry point)
+# keep only the MediaSessionService entry point and FFmpeg decoder JNI bridge)
 -keep class * extends androidx.media3.session.MediaSessionService { *; }
+-keep class androidx.media3.decoder.ffmpeg.FfmpegLibrary {
+    native <methods>;
+    public static boolean isAvailable(...);
+}
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer {
+    public <init>(...);
+}
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder {
+    native <methods>;
+}
 
 # WorkManager background download queue
 -keep class com.example.media.MediaDownloadWorker { *; }

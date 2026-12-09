@@ -25,6 +25,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,6 +144,8 @@ internal fun SpeedDialPinnedSection(
 ) {
   val ncColors = LocalNetCruiserColors.current
   val context = LocalContext.current
+  val faviconCacheVersion by FaviconCache.cacheVersion.collectAsStateWithLifecycle()
+  val rows = remember(speedDialItems) { speedDialItems.chunked(3) }
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -208,52 +214,60 @@ internal fun SpeedDialPinnedSection(
       }
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        speedDialItems.chunked(3).forEach { triple ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            triple.forEach { item ->
-              val host = extractHost(item.url)
-              val monogram =
-                item.title.firstOrNull()?.uppercaseChar()?.toString()
-                  ?: host.firstOrNull()?.uppercaseChar()?.toString()
-                  ?: "N"
-              val tileAccent = tileColorForHost(host, ncColors.isLightTheme)
-              val tileShape = RoundedCornerShape(20.dp)
-
-              Surface(
-                shape = tileShape,
-                color = ncColors.cardSurface,
-                border = BorderStroke(1.dp, ncColors.cardBorder),
-                modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(tileShape)
-                    .combinedClickable(
-                      onClick = {
-                        onPrewarmUrl(item.url)
-                        onOpenUrl(item.url)
-                      },
-                      onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongPressTile(item)
-                      },
-                    )
-                    .testTag("speed_dial_tile_${item.id}"),
-              ) {
-                Column(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  val cachedFile = androidx.compose.runtime.remember(item.url) {
-                    FaviconCache.cachedFaviconFile(context, item.url)
-                  }
-                  val iconModel: Any? =
-                    androidx.compose.runtime.remember(cachedFile, item.url, liteModeEnabled) {
-                      cachedFile ?: if (!liteModeEnabled) FaviconCache.fallbackFaviconUrl(item.url) else null
+        rows.forEach { triple ->
+          key(triple.first().id) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              triple.forEach { item ->
+                key(item.id) {
+                  val host = remember(item.url) { extractHost(item.url) }
+                  val monogram =
+                    remember(item.title, host) {
+                      item.title.firstOrNull()?.uppercaseChar()?.toString()
+                        ?: host.firstOrNull()?.uppercaseChar()?.toString()
+                        ?: "N"
                     }
+                  val tileAccent =
+                    remember(host, ncColors.isLightTheme) {
+                      tileColorForHost(host, ncColors.isLightTheme)
+                    }
+                  val tileShape = remember { RoundedCornerShape(20.dp) }
+
+                  Surface(
+                    shape = tileShape,
+                    color = ncColors.cardSurface,
+                    border = BorderStroke(1.dp, ncColors.cardBorder),
+                    modifier =
+                      Modifier.weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(tileShape)
+                        .combinedClickable(
+                          onClick = {
+                            onPrewarmUrl(item.url)
+                            onOpenUrl(item.url)
+                          },
+                          onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressTile(item)
+                          },
+                        )
+                        .testTag("speed_dial_tile_${item.id}"),
+                  ) {
+                    Column(
+                      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      val cachedFile =
+                        remember(item.url, faviconCacheVersion) {
+                          FaviconCache.cachedFaviconFile(context, item.url)
+                        }
+                      val iconModel: Any? =
+                        remember(cachedFile, item.url, liteModeEnabled) {
+                          cachedFile ?: if (!liteModeEnabled) FaviconCache.fallbackFaviconUrl(item.url) else null
+                        }
                   Box(
                     modifier =
                       Modifier.size(42.dp)
@@ -297,11 +311,13 @@ internal fun SpeedDialPinnedSection(
                       textAlign = TextAlign.Center,
                     )
                   }
+                  }
                 }
               }
-            }
-            repeat(3 - triple.size) {
-              Spacer(modifier = Modifier.weight(1f))
+              }
+              repeat(3 - triple.size) {
+                Spacer(modifier = Modifier.weight(1f))
+              }
             }
           }
         }

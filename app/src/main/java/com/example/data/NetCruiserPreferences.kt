@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.browser.ublock.AdBlockLevel
 import com.example.vpn.WireGuardMode
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,10 @@ import kotlinx.coroutines.flow.map
 
 private val Context.netCruiserDataStore by preferencesDataStore(name = "netcruiser_browser_prefs")
 
-class NetCruiserPreferences(private val context: Context) {
+class NetCruiserPreferences(
+  private val context: Context,
+  private val publicProxiesBuildEnabled: Boolean = BuildConfig.ENABLE_PUBLIC_PROXIES,
+) {
 
   private object Keys {
     val ADBLOCK_LEVEL = stringPreferencesKey("adblock_protection_level_v1")
@@ -48,6 +52,9 @@ class NetCruiserPreferences(private val context: Context) {
     val MEASURED_PAGES = intPreferencesKey("measured_page_count")
     val STARTUP_ALL_OFF_MIGRATED = booleanPreferencesKey("startup_all_vpn_off_v1")
     val PLAYER_GESTURE_HINT_SEEN = booleanPreferencesKey("player_gesture_hint_seen_v1")
+    val FILTER_MANIFEST_URL = stringPreferencesKey("filter_list_manifest_url_v1")
+    val FILTER_LIST_VERSION = stringPreferencesKey("filter_list_version_v1")
+    val FILTER_LIST_UPDATED_MS = longPreferencesKey("filter_list_updated_ms_v1")
   }
 
   val settings: Flow<BrowserSettings> =
@@ -95,10 +102,13 @@ class NetCruiserPreferences(private val context: Context) {
         warpConfigDecryptFailed = rawWarp.isNotBlank() && decryptedWarp == null,
         customWgConfigDecryptFailed = rawCustomWg.isNotBlank() && decryptedCustomWg == null,
         wireGuardKillSwitchEnabled = prefs[Keys.WG_KILL_SWITCH] ?: false,
-        publicScrapedProxiesEnabled = prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false,
+        publicScrapedProxiesEnabled =
+          publicProxiesBuildEnabled && (prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false),
         hasSeenPublicProxyWarning = prefs[Keys.PUBLIC_PROXY_WARNED] ?: false,
         autoProxyOnLaunchEnabled =
-          (prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false) && (prefs[Keys.AUTO_PROXY_ON_LAUNCH] ?: false),
+          publicProxiesBuildEnabled &&
+            (prefs[Keys.PUBLIC_PROXIES_OPT_IN] ?: false) &&
+            (prefs[Keys.AUTO_PROXY_ON_LAUNCH] ?: false),
         autoProxyFailoverEnabled = prefs[Keys.AUTO_PROXY_FAILOVER] ?: true,
         searchEngine = engine,
         themeMode = theme,
@@ -107,6 +117,11 @@ class NetCruiserPreferences(private val context: Context) {
         avgLoadTimeMs = prefs[Keys.AVG_LOAD_MS] ?: 0L,
         measuredPageCount = prefs[Keys.MEASURED_PAGES] ?: 0,
         hasSeenPlayerGestureHint = prefs[Keys.PLAYER_GESTURE_HINT_SEEN] ?: false,
+        filterListManifestUrl =
+          prefs[Keys.FILTER_MANIFEST_URL]
+            ?: com.example.browser.ublock.FilterListUpdater.DEFAULT_MANIFEST_URL,
+        filterListVersion = prefs[Keys.FILTER_LIST_VERSION] ?: "Bundled",
+        filterListLastUpdatedMs = prefs[Keys.FILTER_LIST_UPDATED_MS] ?: 0L,
       )
     }
 
@@ -136,9 +151,10 @@ class NetCruiserPreferences(private val context: Context) {
   }
 
   suspend fun setPublicProxiesOptIn(enabled: Boolean) {
+    val effective = publicProxiesBuildEnabled && enabled
     context.netCruiserDataStore.edit {
-      it[Keys.PUBLIC_PROXIES_OPT_IN] = enabled
-      if (enabled) {
+      it[Keys.PUBLIC_PROXIES_OPT_IN] = effective
+      if (effective) {
         it[Keys.PUBLIC_PROXY_WARNED] = true
       } else {
         it[Keys.AUTO_PROXY_ON_LAUNCH] = false
@@ -152,6 +168,14 @@ class NetCruiserPreferences(private val context: Context) {
 
   suspend fun setPlayerGestureHintSeen(seen: Boolean) {
     context.netCruiserDataStore.edit { it[Keys.PLAYER_GESTURE_HINT_SEEN] = seen }
+  }
+
+  suspend fun recordFilterListUpdate(manifestUrl: String, version: String, updatedAtMs: Long) {
+    context.netCruiserDataStore.edit {
+      it[Keys.FILTER_MANIFEST_URL] = manifestUrl.trim()
+      it[Keys.FILTER_LIST_VERSION] = version
+      it[Keys.FILTER_LIST_UPDATED_MS] = updatedAtMs
+    }
   }
 
   suspend fun setDarkWeb(enabled: Boolean) {
@@ -188,7 +212,8 @@ class NetCruiserPreferences(private val context: Context) {
   }
 
   suspend fun setAutoProxyOnLaunch(enabled: Boolean) {
-    context.netCruiserDataStore.edit { it[Keys.AUTO_PROXY_ON_LAUNCH] = enabled }
+    val effective = publicProxiesBuildEnabled && enabled
+    context.netCruiserDataStore.edit { it[Keys.AUTO_PROXY_ON_LAUNCH] = effective }
   }
 
   suspend fun setAutoProxyFailover(enabled: Boolean) {
@@ -229,6 +254,9 @@ class NetCruiserPreferences(private val context: Context) {
         prefs[Keys.AUTO_PROXY_ON_LAUNCH] = false
         prefs[Keys.PUBLIC_PROXIES_OPT_IN] = false
         prefs[Keys.STARTUP_ALL_OFF_MIGRATED] = true
+      } else if (!publicProxiesBuildEnabled) {
+        prefs[Keys.AUTO_PROXY_ON_LAUNCH] = false
+        prefs[Keys.PUBLIC_PROXIES_OPT_IN] = false
       }
       if (prefs[Keys.UBLOCK_STARTUP_MIGRATED] != true) {
         prefs.remove(Keys.LEGACY_TURBO_SHIELD)

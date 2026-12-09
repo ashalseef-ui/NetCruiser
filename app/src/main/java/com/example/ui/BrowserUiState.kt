@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.runtime.Immutable
 import com.example.data.SitePermissionType
 
 /** Active modal sheet or dialog destination rendered above the browser canvas. */
@@ -16,6 +17,7 @@ enum class BrowserSheet {
 }
 
 /** Pending site permission dialog model (Camera, Microphone, or Location). */
+@Immutable
 data class SitePermissionPromptState(
   val tabId: String,
   val origin: String,
@@ -26,12 +28,14 @@ data class SitePermissionPromptState(
 )
 
 /** Pending Android runtime permission batch requested prior to honoring a WebView permission prompt. */
+@Immutable
 data class RuntimePermissionRequestState(
   val permissions: List<String>,
   val onResult: (Boolean) -> Unit,
 )
 
 /** Pending webpage download confirmation shown when a download was triggered without a recent user tap. */
+@Immutable
 data class PendingWebDownloadPrompt(
   val url: String,
   val fileName: String,
@@ -40,4 +44,5 @@ data class PendingWebDownloadPrompt(
   val referer: String?,
   val sourceHost: String,
   val isDataOrBlob: Boolean,
+  val contentLengthBytes: Long? = null,
 )

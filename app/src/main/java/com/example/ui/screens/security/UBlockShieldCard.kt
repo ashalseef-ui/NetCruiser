@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -60,17 +62,22 @@ internal fun UBlockShieldCard(
   tab: BrowserTabState,
   siteHost: String,
   settings: BrowserSettings,
+  isUpdatingFilters: Boolean = false,
   onSelectLevel: (AdBlockLevel) -> Unit,
   onSaveCustomFilters: (String) -> Unit,
+  onUpdateFilterLists: (String) -> Unit = {},
 ) {
   val ncColors = LocalNetCruiserColors.current
   val isAdShieldActive = settings.ublockEnabled && !tab.isAdBlockPausedForSite
   val stats =
-    remember(settings.ublockCustomFilters, settings.adBlockLevel) {
+    remember(settings.ublockCustomFilters, settings.adBlockLevel, settings.filterListVersion) {
       UBlockEngine.getStats()
     }
   var showAdvanced by rememberSaveable { mutableStateOf(false) }
   var customText by remember(settings.ublockCustomFilters) { mutableStateOf(settings.ublockCustomFilters) }
+  var manifestUrlText by remember(settings.filterListManifestUrl) {
+    mutableStateOf(settings.filterListManifestUrl)
+  }
 
   val shieldCardTint =
     when {
@@ -264,6 +271,32 @@ internal fun UBlockShieldCard(
               modifier = Modifier.weight(1f).height(48.dp).testTag("ublock_apply_custom_filters_button"),
             ) {
               Text("Apply Rules")
+            }
+          }
+
+          OutlinedTextField(
+            value = manifestUrlText,
+            onValueChange = { manifestUrlText = it },
+            label = { Text("Filter Manifest URL (HTTPS, SHA-256 verified)") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth().testTag("filter_manifest_url_input"),
+          )
+
+          OutlinedButton(
+            onClick = { onUpdateFilterLists(manifestUrlText) },
+            enabled = !isUpdatingFilters,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("update_filter_lists_button"),
+          ) {
+            if (isUpdatingFilters) {
+              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Verifying & Updating Lists...")
+            } else {
+              Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Update Filter Lists (${settings.filterListVersion})")
             }
           }
         }

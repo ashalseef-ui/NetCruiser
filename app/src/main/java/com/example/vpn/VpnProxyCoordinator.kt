@@ -3,6 +3,7 @@ package com.example.vpn
 import android.app.Application
 import android.content.Intent
 import android.net.VpnService
+import com.example.BuildConfig
 import com.example.browser.NetCruiserSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
@@ -27,9 +28,11 @@ class VpnProxyCoordinator(
   private val onStopAllWebViewLoads: () -> Unit,
   private val onKillSwitchBlockingChanged: (Boolean) -> Unit,
   private val onShowMessage: (String) -> Unit,
+  private val publicProxiesBuildEnabled: Boolean = BuildConfig.ENABLE_PUBLIC_PROXIES,
 ) {
   val relayManager = PublicRelayManager(isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking })
-  private val wireGuardManager = WireGuardManager(app)
+  private val wireGuardManager =
+    WireGuardManager(app, isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking })
   private val _vpnRelayState = MutableStateFlow(VpnTunnelState())
 
   private val relayController =
@@ -43,6 +46,7 @@ class VpnProxyCoordinator(
       activeTabProvider = activeTabProvider,
       onReloadActiveTab = onReloadActiveTab,
       onShowMessage = onShowMessage,
+      publicProxiesBuildEnabled = publicProxiesBuildEnabled,
     )
 
   private val wireGuardController =
@@ -114,6 +118,7 @@ class VpnProxyCoordinator(
     }
 
     if (!startedWireGuardOnBoot &&
+      publicProxiesBuildEnabled &&
       initialSettings.publicScrapedProxiesEnabled &&
       initialSettings.autoProxyOnLaunchEnabled
     ) {
@@ -131,8 +136,9 @@ class VpnProxyCoordinator(
   fun resetKillSwitch() = wireGuardController.resetKillSwitch()
 
   fun setPublicProxiesOptIn(enabled: Boolean) {
-    scope.launch { repository.preferences.setPublicProxiesOptIn(enabled) }
-    if (!enabled) {
+    val effective = publicProxiesBuildEnabled && enabled
+    scope.launch { repository.preferences.setPublicProxiesOptIn(effective) }
+    if (!effective) {
       if (_vpnRelayState.value.activeRelay?.isPublicFreeRelay == true) {
         disconnectRelay()
       }
@@ -184,7 +190,13 @@ class VpnProxyCoordinator(
   fun stopWireGuardStatsPolling() = wireGuardController.stopStatsPolling()
 
   fun toggleFreeAutoProxy() {
-    if (_vpnRelayState.value.activeRelay != null) disconnectRelay() else autoConnectFastestRelay()
+    if (_vpnRelayState.value.activeRelay != null) {
+      disconnectRelay()
+    } else if (publicProxiesBuildEnabled) {
+      autoConnectFastestRelay()
+    } else {
+      onShowMessage("Public scraped proxies are disabled in this build.")
+    }
   }
 
   fun prepareVpnConsentIntent(): Intent? = VpnService.prepare(app)

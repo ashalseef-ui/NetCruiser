@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -44,13 +45,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -70,12 +75,18 @@ import com.example.ui.theme.LocalNetCruiserColors
  * Root adaptive Compose shell orchestrating Speed Dial / WebView stage, bottom Omnibox dock,
  * tablet NavigationRail, fullscreen Media3 player, and modal sheets.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NetCruiserScreen(
   viewModel: BrowserViewModel,
   isInPipMode: Boolean,
   onEnterPip: () -> Unit,
 ) {
+  ReportDrawn()
+  LaunchedEffect(viewModel) {
+    withFrameNanos { }
+    viewModel.onFirstFrameRendered()
+  }
   val context = LocalContext.current
   val colors = LocalNetCruiserColors.current
 
@@ -204,7 +215,12 @@ fun NetCruiserScreen(
     }
   }
 
-  BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+  BoxWithConstraints(
+    modifier =
+      Modifier.fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .semantics { testTagsAsResourceId = true }
+  ) {
     val isWideScreen = maxWidth >= 600.dp
     val showPhoneBottomDock = !isWideScreen && !isInPipMode && !isBrowserFullscreen
     val showMiniPlayerInBar = mediaState.isVisible && mediaState.isMinimized && !isInPipMode && !isBrowserFullscreen
@@ -212,10 +228,12 @@ fun NetCruiserScreen(
     val activeTabIndex = remember(tabs, activeTab.id) {
       tabs.indexOfFirst { it.id == activeTab.id }.coerceAtLeast(0)
     }
-    val previousTabTitle =
+    val previousTabTitle = remember(tabs, activeTabIndex) {
       if (tabs.size > 1) tabs[(activeTabIndex - 1 + tabs.size) % tabs.size].title else ""
-    val nextTabTitle =
+    }
+    val nextTabTitle = remember(tabs, activeTabIndex) {
       if (tabs.size > 1) tabs[(activeTabIndex + 1) % tabs.size].title else ""
+    }
 
     Scaffold(
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -465,6 +483,9 @@ fun NetCruiserScreen(
         onResetAutoVideoQuality = viewModel.mediaManager::resetAutoVideoQuality,
         onDisableSubtitles = viewModel.mediaManager::disableSubtitles,
         onAttachExternalSubtitle = viewModel.mediaManager::attachExternalSubtitle,
+        onSubtitleTextSizeChange = viewModel.mediaManager::setSubtitleTextSizeSp,
+        onSubtitleBottomPaddingChange = viewModel.mediaManager::setSubtitleBottomPaddingFraction,
+        onResetSubtitleStyle = viewModel.mediaManager::resetSubtitleStyle,
         onCycleResizeMode = viewModel.mediaManager::cycleResizeMode,
         onToggleLandscapeLock = viewModel.mediaManager::toggleLandscapeLock,
         onEnterPip = onEnterPip,

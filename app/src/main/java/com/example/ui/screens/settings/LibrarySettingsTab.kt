@@ -45,7 +45,6 @@ import com.example.data.AppThemeMode
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
 import com.example.ui.components.extractHost
-import com.example.ui.components.formatBytes
 import com.example.ui.screens.common.SettingToggleRow
 import com.example.ui.theme.AlabasterCanvas
 import com.example.ui.theme.AlabasterCoral
@@ -124,8 +123,7 @@ fun SettingsSheet(
               SettingToggleRow(
                 icon = Icons.Default.Speed,
                 title = "Super Data Saver Mode",
-                subtitle =
-                  "Skip remote images & webfonts • Saved so far: ${formatBytes(settings.cumulativeBytesSaved)}",
+                subtitle = "Skip remote images, webfonts, and speculative prefetches",
                 checked = settings.liteModeEnabled,
                 onCheckedChange = onToggleLiteMode,
                 switchTag = "data_saver_switch",

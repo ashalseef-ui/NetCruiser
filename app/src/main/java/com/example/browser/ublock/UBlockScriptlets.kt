@@ -118,6 +118,17 @@ internal object UBlockScriptlets {
           if (window.RTCPeerConnection) window.RTCPeerConnection = wrapCtor(window.RTCPeerConnection);
           if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = wrapCtor(window.webkitRTCPeerConnection);
           if (window.mozRTCPeerConnection) window.mozRTCPeerConnection = wrapCtor(window.mozRTCPeerConnection);
+          if (window.RTCDataChannel) window.RTCDataChannel = wrapCtor(window.RTCDataChannel);
+          if (window.RTCSessionDescription) window.RTCSessionDescription = wrapCtor(window.RTCSessionDescription);
+          if (navigator && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+            var origGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            navigator.mediaDevices.getUserMedia = function() {
+              if (window.__netcruiserKillSwitch) {
+                return Promise.reject(new DOMException(msg, 'SecurityError'));
+              }
+              return origGetUserMedia.apply(this, arguments);
+            };
+          }
           if (window.EventSource) window.EventSource = wrapCtor(window.EventSource);
           if (typeof window.fetch === 'function') {
             var origFetch = window.fetch;

@@ -1,5 +1,6 @@
 package com.example.vpn.coordinator
 
+import com.example.BuildConfig
 import com.example.browser.NetCruiserSpeedEngine
 import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
@@ -24,6 +25,7 @@ internal class RelayTunnelController(
   private val activeTabProvider: () -> BrowserTabState,
   private val onReloadActiveTab: () -> Unit,
   private val onShowMessage: (String) -> Unit,
+  private val publicProxiesBuildEnabled: Boolean = BuildConfig.ENABLE_PUBLIC_PROXIES,
 ) {
   private val skippedRelayIds = mutableSetOf<String>()
   private var lastFailoverTimestamp = 0L
@@ -41,6 +43,10 @@ internal class RelayTunnelController(
   }
 
   fun toggleAutoProxyOnLaunch(enabled: Boolean) {
+    if (!publicProxiesBuildEnabled) {
+      scope.launch { repository.preferences.setAutoProxyOnLaunch(false) }
+      return
+    }
     if (enabled && !settingsFlow.value.publicScrapedProxiesEnabled) {
       onShowMessage("Enable the Public Proxies opt-in first")
       return
@@ -74,6 +80,10 @@ internal class RelayTunnelController(
   }
 
   fun refreshPublicRelays() {
+    if (!publicProxiesBuildEnabled) {
+      onShowMessage("Public scraped proxies are disabled in this build.")
+      return
+    }
     if (!settingsFlow.value.publicScrapedProxiesEnabled) {
       onShowMessage("Public scraped proxies are off. Opt in to scan relays.")
       return
@@ -108,6 +118,12 @@ internal class RelayTunnelController(
   }
 
   fun autoConnectFastestRelay(reloadActiveTab: Boolean = false, fastStartup: Boolean = false) {
+    if (!publicProxiesBuildEnabled) {
+      if (!fastStartup) {
+        onShowMessage("Public scraped proxies are disabled in this build.")
+      }
+      return
+    }
     if (!settingsFlow.value.publicScrapedProxiesEnabled) {
       if (!fastStartup) {
         onShowMessage("Public scraped proxies are off. Opt in to connect.")
@@ -202,13 +218,17 @@ internal class RelayTunnelController(
     }
 
   fun rotateToNextProxy(reloadActiveTab: Boolean = false) {
+    if (!publicProxiesBuildEnabled) return
     stateFlow.value.activeRelay?.let { skippedRelayIds.add(it.id) }
     autoConnectFastestRelay(reloadActiveTab = reloadActiveTab)
   }
 
   fun connectRelay(relay: PublicRelayNode, reloadActiveTab: Boolean = false) {
-    if (relay.isPublicFreeRelay && !settingsFlow.value.publicScrapedProxiesEnabled) {
-      onShowMessage("Public scraped proxies are off. Opt in to connect.")
+    if (relay.isPublicFreeRelay && (!publicProxiesBuildEnabled || !settingsFlow.value.publicScrapedProxiesEnabled)) {
+      onShowMessage(
+        if (!publicProxiesBuildEnabled) "Public scraped proxies are disabled in this build."
+        else "Public scraped proxies are off. Opt in to connect."
+      )
       return
     }
     stateFlow.update {

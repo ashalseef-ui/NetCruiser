@@ -1,5 +1,7 @@
 package com.example.vpn
 
+import androidx.compose.runtime.Immutable
+
 enum class ProxyProtocolFilter(val label: String) {
   ALL("All"),
   HTTP("HTTP/S"),
@@ -12,6 +14,7 @@ enum class WireGuardMode {
   CUSTOM_CONF,
 }
 
+@Immutable
 data class PublicRelayNode(
   val ip: String,
   val port: Int,
@@ -38,6 +41,7 @@ data class PublicRelayNode(
     get() = countryCode.equals("DE", ignoreCase = true) || countryCode.equals("IN", ignoreCase = true)
 }
 
+@Immutable
 data class VpnTunnelState(
   val isWireGuardActive: Boolean = false,
   val isWireGuardConnecting: Boolean = false,

@@ -13,8 +13,8 @@ import java.util.Locale
 /** Pure helpers for classifying inbound/outbound external media intents and subtitle formats. */
 object ExternalMediaSupport {
 
-  private val videoExtSet = setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp", "avi", "flv", "ts")
-  private val audioExtSet = setOf("mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "weba")
+  private val videoExtSet = setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp", "avi", "flv", "ts", "hevc", "h265")
+  private val audioExtSet = setOf("mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "weba", "ac3", "ec3", "eac3", "dts", "dtshd", "thd", "mka")
 
   fun classifyExternalIntentMedia(
     intent: Intent?,
@@ -136,12 +136,19 @@ object ExternalMediaSupport {
     val cleanLower = fileNameOrUri.substringBefore('?').lowercase(Locale.US)
     val mimeLower = contentResolverMime?.lowercase(Locale.US).orEmpty()
     return when {
-      cleanLower.endsWith(".vtt") || mimeLower == MimeTypes.TEXT_VTT -> MimeTypes.TEXT_VTT
-      cleanLower.endsWith(".ass") || cleanLower.endsWith(".ssa") || mimeLower == MimeTypes.TEXT_SSA ->
+      cleanLower.endsWith(".vtt") || mimeLower == MimeTypes.TEXT_VTT || mimeLower == "text/vtt" ->
+        MimeTypes.TEXT_VTT
+      cleanLower.endsWith(".ass") ||
+        cleanLower.endsWith(".ssa") ||
+        mimeLower == MimeTypes.TEXT_SSA ||
+        mimeLower == "text/x-ssa" ||
+        mimeLower == "text/x-ass" ->
         MimeTypes.TEXT_SSA
       cleanLower.endsWith(".ttml") || cleanLower.endsWith(".dfxp") || mimeLower == MimeTypes.APPLICATION_TTML ->
         MimeTypes.APPLICATION_TTML
-      cleanLower.endsWith(".srt") || mimeLower == MimeTypes.APPLICATION_SUBRIP ->
+      cleanLower.endsWith(".srt") ||
+        mimeLower == MimeTypes.APPLICATION_SUBRIP ||
+        mimeLower == "application/x-subrip" ->
         MimeTypes.APPLICATION_SUBRIP
       else -> MimeTypes.APPLICATION_SUBRIP
     }

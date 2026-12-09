@@ -32,7 +32,6 @@ import com.example.data.DetectedMediaItem
 import com.example.data.MediaKind
 import com.example.data.SiteHostOverride
 import com.example.data.WebContextMenuTarget
-import java.io.ByteArrayInputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -156,14 +155,7 @@ internal object TabWebClientFactory {
         request: WebResourceRequest?,
       ): WebResourceResponse? {
         if (runtime.isKillSwitchBlocking) {
-          return WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            503,
-            "Blocked by VPN Kill Switch",
-            mapOf("Cache-Control" to "no-store"),
-            ByteArrayInputStream(ByteArray(0)),
-          )
+          return RequestInterceptPipeline.killSwitchResponse()
         }
         val uri = request?.url ?: return null
         val isMainFrame = request.isForMainFrame
@@ -174,41 +166,25 @@ internal object TabWebClientFactory {
           }
         }
         val pageUrl = runtime.currentUrls[tabId].orEmpty()
-        val isSiteBypassed = WebViewTabPool.isHostMediaCompatBypassed(pageUrl)
-        val isAdBlockPaused = WebViewTabPool.isHostAdBlockPaused(pageUrl)
         val headers = request.requestHeaders.orEmpty()
-        val settings = runtime.currentSettings
-
-        if (!isMainFrame &&
-          !isSiteBypassed &&
-          !isAdBlockPaused &&
-          settings.ublockEnabled
-        ) {
-          val decision =
-            UBlockEngine.shouldBlockRequest(
-              uri = uri,
-              pageUrl = pageUrl,
-              isMainFrame = false,
-              headers = headers,
-              enabled = true,
-            )
-          if (decision.blocked) {
-            runtime.mainScope.launch(Dispatchers.Main) {
-              callbacks.onTrackerBlocked(tabId, 0L)
-            }
-            return UBlockEngine.blockedResponseForRequest(uri, headers, decision.redirectHint)
+        val outcome =
+          RequestInterceptPipeline.evaluateRequest(
+            uri = uri,
+            isMainFrame = isMainFrame,
+            headers = headers,
+            pageUrl = pageUrl,
+            settings = runtime.currentSettings,
+            isKillSwitchBlocking = false,
+            checkMainFrameNavigation = false,
+          )
+        if (outcome.wasBlocked) {
+          runtime.mainScope.launch(Dispatchers.Main) {
+            callbacks.onTrackerBlocked(tabId, outcome.bytesSaved)
           }
+          return outcome.response
         }
-
-        if (!isMainFrame && !isSiteBypassed && settings.liteModeEnabled) {
-          val (shouldBlockData, savedBytes) = NetCruiserDataSaver.shouldBlockForDataSaver(uri, headers)
-          if (shouldBlockData) {
-            val isImage = NetCruiserDataSaver.isImageRequest(uri, headers)
-            runtime.mainScope.launch(Dispatchers.Main) {
-              callbacks.onTrackerBlocked(tabId, savedBytes)
-            }
-            return NetCruiserDataSaver.emptySaverResponse(isImage = isImage)
-          }
+        if (outcome.response != null) {
+          return outcome.response
         }
 
         val urlString = uri.toString()
@@ -536,7 +512,7 @@ internal object TabWebClientFactory {
     }
 
     webView.setDownloadListener(
-      DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+      DownloadListener { url, userAgent, contentDisposition, mimetype, contentLength ->
         if (runtime.isKillSwitchBlocking) return@DownloadListener
         val rawUrl = url.orEmpty().trim()
         val isBlob = rawUrl.startsWith("blob:", ignoreCase = true)
@@ -584,6 +560,7 @@ internal object TabWebClientFactory {
             mimeType = mimetype.orEmpty(),
             hasUserGesture = hasGesture,
             tabId = tabId,
+            contentLengthBytes = contentLength,
           )
         }
       }

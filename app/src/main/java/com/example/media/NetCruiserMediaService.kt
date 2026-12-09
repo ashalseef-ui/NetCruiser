@@ -67,8 +67,9 @@ class NetCruiserMediaService : MediaSessionService() {
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
 
+    val renderersFactory = NetCruiserRenderersFactory(this)
     val player =
-      ExoPlayer.Builder(this)
+      ExoPlayer.Builder(this, renderersFactory)
         .setMediaSourceFactory(
           DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory)
         )

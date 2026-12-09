@@ -42,39 +42,101 @@ object UBlockEngine {
     val activeSolutions: Set<AdBlockSolution> = AdBlockSolution.entries.toSet(),
   )
 
+  enum class LoadSource {
+    PRECOMPILED_INDEX,
+    TEXT_COMPILED,
+  }
+
   private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Any()
 
+  @Volatile private var appContextRef: Context? = null
+  @Volatile private var initializedWithContext = false
   @Volatile private var builtinLinesBySolution: Map<AdBlockSolution, List<String>> = emptyMap()
   @Volatile private var catalogCountsBySolution: Map<AdBlockSolution, Int> = emptyMap()
   @Volatile private var activeSolutions: Set<AdBlockSolution> = AdBlockSolution.entries.toSet()
   @Volatile private var customFilterLines: List<String> = emptyList()
   @Volatile private var compiledRuleSet: CompiledUBlockRuleSet? = null
+  @Volatile var lastLoadSource: LoadSource? = null
+    private set
+  @Volatile var lastLoadDurationNs: Long = 0L
+    private set
 
   fun warmUpAsync(context: Context) {
+    val appCtx = context.applicationContext
+    appContextRef = appCtx
     initScope.launch {
-      initialize(context.applicationContext)
+      initialize(appCtx)
     }
   }
 
   fun initialize(context: Context) {
-    if (builtinLinesBySolution.size == AdBlockSolution.entries.size && compiledRuleSet != null) return
+    val appCtx = context.applicationContext
+    appContextRef = appCtx
+    if (initializedWithContext && compiledRuleSet != null) return
     synchronized(lock) {
-      if (builtinLinesBySolution.size == AdBlockSolution.entries.size && compiledRuleSet != null) return
-      val loaded = HashMap<AdBlockSolution, List<String>>()
-      val catalogCounts = HashMap<AdBlockSolution, Int>()
-      AdBlockSolution.entries.forEach { solution ->
-        val lines =
-          runCatching {
-            context.assets.open(solution.assetPath).bufferedReader().useLines { it.toList() }
-          }.getOrElse { loadFallbackLines(solution) }
-        loaded[solution] = lines
-        catalogCounts[solution] = CompiledUBlockRuleSet.countParsableRules(lines.asSequence())
-      }
-      builtinLinesBySolution = loaded
-      catalogCountsBySolution = catalogCounts
-      compiledRuleSet = compileFromLocked(loaded, activeSolutions, customFilterLines)
+      if (initializedWithContext && compiledRuleSet != null) return
+      loadAndCompileLocked(appCtx, bypassIndexCache = false)
     }
+  }
+
+  fun reloadDownloadedLists(context: Context): EngineStats {
+    val appCtx = context.applicationContext
+    appContextRef = appCtx
+    synchronized(lock) {
+      loadAndCompileLocked(appCtx, bypassIndexCache = false)
+    }
+    return getStats()
+  }
+
+  private fun loadAndCompileLocked(appContext: Context, bypassIndexCache: Boolean) {
+    val startNs = System.nanoTime()
+    val solutions = activeSolutions
+    val custom = customFilterLines
+    val fingerprint = UBlockCompiledIndexStore.computeFingerprint(appContext, solutions, custom)
+
+    if (!bypassIndexCache) {
+      val cached = UBlockCompiledIndexStore.tryLoad(appContext, fingerprint)
+      if (cached != null) {
+        catalogCountsBySolution = cached.catalogCountsBySolution
+        compiledRuleSet = cached.ruleSet
+        initializedWithContext = true
+        lastLoadSource = LoadSource.PRECOMPILED_INDEX
+        lastLoadDurationNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
+        return
+      }
+    }
+
+    val loaded = readSolutionLines(appContext)
+    val catalogCounts = HashMap<AdBlockSolution, Int>(loaded.size)
+    loaded.forEach { (solution, lines) ->
+      catalogCounts[solution] = CompiledUBlockRuleSet.countParsableRules(lines.asSequence())
+    }
+    val compiled = compileFromLocked(loaded, solutions, custom)
+    builtinLinesBySolution = loaded
+    catalogCountsBySolution = catalogCounts
+    compiledRuleSet = compiled
+    initializedWithContext = true
+    UBlockCompiledIndexStore.save(appContext, fingerprint, catalogCounts, compiled)
+    lastLoadSource = LoadSource.TEXT_COMPILED
+    lastLoadDurationNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
+  }
+
+  private fun readSolutionLines(appContext: Context?): HashMap<AdBlockSolution, List<String>> {
+    val loaded = HashMap<AdBlockSolution, List<String>>()
+    AdBlockSolution.entries.forEach { solution ->
+      val overrideLines = appContext?.let { FilterListStorage.readVerifiedOverrideLines(it, solution) }
+      val lines =
+        overrideLines
+          ?: appContext?.let { ctx ->
+            runCatching {
+              ctx.assets.open(solution.assetPath).bufferedReader().useLines { it.toList() }
+            }.getOrNull()
+          }
+          ?: loadFallbackLines(solution)
+      loaded[solution] = lines
+    }
+    return loaded
   }
 
   fun updateProtectionLevel(
@@ -106,8 +168,26 @@ object UBlockEngine {
     synchronized(lock) {
       activeSolutions = nextSolutions
       customFilterLines = parsedLines
-      val base = ensureBuiltinLinesLoadedLocked()
-      compiledRuleSet = compileFromLocked(base, nextSolutions, parsedLines)
+      val ctx = appContextRef
+      if (ctx != null) {
+        val startNs = System.nanoTime()
+        val fingerprint = UBlockCompiledIndexStore.computeFingerprint(ctx, nextSolutions, parsedLines)
+        val cached = UBlockCompiledIndexStore.tryLoad(ctx, fingerprint)
+        if (cached != null) {
+          catalogCountsBySolution = cached.catalogCountsBySolution
+          compiledRuleSet = cached.ruleSet
+          lastLoadSource = LoadSource.PRECOMPILED_INDEX
+          lastLoadDurationNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
+          return
+        }
+      }
+      val base = ensureBuiltinLinesLoadedLocked(ctx)
+      val compiled = compileFromLocked(base, nextSolutions, parsedLines)
+      compiledRuleSet = compiled
+      if (ctx != null) {
+        val fingerprint = UBlockCompiledIndexStore.computeFingerprint(ctx, nextSolutions, parsedLines)
+        UBlockCompiledIndexStore.save(ctx, fingerprint, catalogCountsBySolution, compiled)
+      }
     }
   }
 
@@ -254,6 +334,9 @@ object UBlockEngine {
       ext == "js" ||
         ext == "mjs" ||
         secFetchDest == "script" ||
+        secFetchDest == "serviceworker" ||
+        secFetchDest == "worker" ||
+        secFetchDest == "sharedworker" ||
         accept.contains("javascript") ||
         SCRIPT_URL_HINT_REGEX.containsMatchIn(rawUrl) -> UBlockScriptlets.jsResponse()
 
@@ -327,9 +410,17 @@ object UBlockEngine {
     compiledRuleSet?.let { return it }
     synchronized(lock) {
       compiledRuleSet?.let { return it }
-      val base = ensureBuiltinLinesLoadedLocked()
+      val ctx = appContextRef
+      if (ctx != null) {
+        loadAndCompileLocked(ctx, bypassIndexCache = false)
+        compiledRuleSet?.let { return it }
+      }
+      val startNs = System.nanoTime()
+      val base = ensureBuiltinLinesLoadedLocked(ctx)
       val compiled = compileFromLocked(base, activeSolutions, customFilterLines)
       compiledRuleSet = compiled
+      lastLoadSource = LoadSource.TEXT_COMPILED
+      lastLoadDurationNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
       return compiled
     }
   }
@@ -346,18 +437,37 @@ object UBlockEngine {
     return CompiledUBlockRuleSet.compile(streams, customLines.asSequence())
   }
 
-  private fun ensureBuiltinLinesLoadedLocked(): Map<AdBlockSolution, List<String>> {
+  private fun ensureBuiltinLinesLoadedLocked(appContext: Context?): Map<AdBlockSolution, List<String>> {
     if (builtinLinesBySolution.size == AdBlockSolution.entries.size) return builtinLinesBySolution
-    val loaded = HashMap<AdBlockSolution, List<String>>()
-    val catalogCounts = HashMap<AdBlockSolution, Int>()
-    AdBlockSolution.entries.forEach { solution ->
-      val lines = loadFallbackLines(solution)
-      loaded[solution] = lines
+    val loaded = readSolutionLines(appContext)
+    val catalogCounts = HashMap<AdBlockSolution, Int>(loaded.size)
+    loaded.forEach { (solution, lines) ->
       catalogCounts[solution] = CompiledUBlockRuleSet.countParsableRules(lines.asSequence())
     }
     builtinLinesBySolution = loaded
     catalogCountsBySolution = catalogCounts
     return loaded
+  }
+
+  internal fun resetInMemoryForTesting() {
+    synchronized(lock) {
+      initializedWithContext = false
+      builtinLinesBySolution = emptyMap()
+      catalogCountsBySolution = emptyMap()
+      compiledRuleSet = null
+      lastLoadSource = null
+      lastLoadDurationNs = 0L
+    }
+  }
+
+  internal fun compileColdFromTextForBenchmark(context: Context): EngineStats {
+    val appCtx = context.applicationContext
+    appContextRef = appCtx
+    synchronized(lock) {
+      resetInMemoryForTesting()
+      loadAndCompileLocked(appCtx, bypassIndexCache = true)
+    }
+    return getStats()
   }
 
   private fun loadFallbackLines(solution: AdBlockSolution): List<String> {
@@ -419,7 +529,7 @@ object UBlockEngine {
         .orEmpty()
         .lowercase(Locale.US)
     when (secFetchDest) {
-      "script" -> return UBlockResourceType.SCRIPT
+      "script", "serviceworker", "worker", "sharedworker" -> return UBlockResourceType.SCRIPT
       "image" -> return UBlockResourceType.IMAGE
       "style" -> return UBlockResourceType.STYLESHEET
       "iframe", "frame" -> return UBlockResourceType.SUBDOCUMENT

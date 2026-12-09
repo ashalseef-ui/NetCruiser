@@ -165,9 +165,8 @@ class NetCruiserSpeedEngine(private val context: Context) {
   fun getActiveProxyCredentials(): Pair<String, String>? =
     activeProxyAuthRef.get()?.let { it.username to it.password }
 
-  @OptIn(WebViewCompat.ExperimentalAsyncStartUp::class)
   @androidx.annotation.OptIn(markerClass = [WebViewCompat.ExperimentalAsyncStartUp::class])
-  fun warmUpChromiumAsync() {
+  fun warmUpChromiumAsync(onReady: (() -> Unit)? = null) {
     runCatching {
       val config = WebViewStartUpConfig.Builder(startupExecutor).build()
       WebViewCompat.startUpWebView(
@@ -175,6 +174,8 @@ class NetCruiserSpeedEngine(private val context: Context) {
         config,
         WebViewCompat.WebViewStartUpCallback {
           isWebViewWarmedUp = true
+          com.example.browser.webview.NetCruiserServiceWorkerController.installIfSupported()
+          onReady?.invoke()
         },
       )
     }
@@ -253,14 +254,16 @@ class NetCruiserSpeedEngine(private val context: Context) {
 
     ws.userAgentString = buildUserAgent(defaultUserAgent, effectiveDesktop)
 
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.OFF_SCREEN_PRERASTER)) {
-      WebSettingsCompat.setOffscreenPreRaster(ws, true)
-    }
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
-      WebSettingsCompat.setSafeBrowsingEnabled(ws, true)
-    }
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-      WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, settings.darkWebEnabled)
+    runCatching {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.OFF_SCREEN_PRERASTER)) {
+        WebSettingsCompat.setOffscreenPreRaster(ws, true)
+      }
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+        WebSettingsCompat.setSafeBrowsingEnabled(ws, true)
+      }
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, settings.darkWebEnabled)
+      }
     }
   }
 
@@ -295,7 +298,7 @@ class NetCruiserSpeedEngine(private val context: Context) {
 
   companion object {
     private const val MAX_PREWARMED_HOSTS = 256
-    private const val HTTP_CACHE_SIZE_BYTES = 12L * 1024L * 1024L
+    const val HTTP_CACHE_SIZE_BYTES = 150L * 1024L * 1024L
 
     /** Resolves `(effectiveJs, effectiveDesktop)` from global [settings] and optional [siteOverride]. */
     fun resolveEffectiveSiteSettings(

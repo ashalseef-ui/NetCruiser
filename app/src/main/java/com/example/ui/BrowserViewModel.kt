@@ -3,18 +3,23 @@ package com.example.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.view.View
 import android.webkit.WebChromeClient
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.NetCruiserApp
 import com.example.browser.DeviceTraceCleaner
+import com.example.browser.FaviconCache
 import com.example.browser.MediaSniffer
 import com.example.browser.MediaSnifferCoordinator
 import com.example.browser.NetCruiserSpeedEngine
 import com.example.browser.TabWebCallbacks
 import com.example.browser.WebViewTabPool
 import com.example.browser.ublock.AdBlockLevel
+import com.example.browser.ublock.FilterListUpdateWorker
+import com.example.browser.ublock.FilterListUpdater
+import com.example.browser.ublock.FilterUpdateResult
 import com.example.browser.ublock.UBlockEngine
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
@@ -39,7 +44,9 @@ import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
 import com.example.vpn.VpnProxyCoordinator
 import com.example.vpn.VpnTunnelState
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,7 +98,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       .stateIn(viewModelScope, SharingStarted.Eagerly, initialTab)
 
   val settings: StateFlow<BrowserSettings> =
-    repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, BrowserSettings())
+    repository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BrowserSettings())
 
   val bookmarks: StateFlow<List<BookmarkEntity>> =
     repository.allBookmarks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -187,6 +194,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   private val _hasSystemAutofill = MutableStateFlow(false)
   val hasSystemAutofill: StateFlow<Boolean> = _hasSystemAutofill.asStateFlow()
 
+  private val _isUpdatingFilterLists = MutableStateFlow(false)
+  val isUpdatingFilterLists: StateFlow<Boolean> = _isUpdatingFilterLists.asStateFlow()
+
+  private val postFirstFrameStarted = AtomicBoolean(false)
+  val hasRunPostFirstFrameStartup: Boolean
+    get() = postFirstFrameStarted.get()
+  private var omniboxPrefetchJob: Job? = null
+
   private val playbackActions =
     MediaPlaybackActions(
       app = app,
@@ -267,13 +282,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       updateTab = ::updateTab,
       onNewTabRequested = { isIncognito, url -> newTab(isIncognito = isIncognito, initialUrl = url) },
       onCreatePopupTab = navActions::createPopupTab,
-      onDownloadRequestedFromWeb = { url, mimeType, contentDisposition, hasUserGesture, sourceTabId ->
+      onDownloadRequestedFromWeb = { url, mimeType, contentDisposition, hasUserGesture, sourceTabId, contentLengthBytes ->
         handleWebDownloadRequest(
           url = url,
           mimeType = mimeType,
           contentDisposition = contentDisposition,
           hasUserGesture = hasUserGesture,
           sourceTabId = sourceTabId,
+          contentLengthBytes = contentLengthBytes,
         )
       },
       onFullscreenViewChanged = { _fullscreenCustomView.value = it },
@@ -285,7 +301,47 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     webViewPool.proxyAuthTargetProvider = { speedEngine.getActiveProxyAuthTarget() }
     webViewPool.proxyCredentialsProvider = { speedEngine.getActiveProxyCredentials() }
     webViewPool.isPublicRelayActiveProvider = { vpnState.value.activeRelay?.isPublicFreeRelay == true }
+    webViewPool.activePageUrlProvider = { activeTab.value.url }
+    webViewPool.serviceWorkerBlockedCallback = { bytesSaved ->
+      viewModelScope.launch(Dispatchers.Main) {
+        val currentTab = activeTab.value
+        if (!currentTab.isSpeedDial) {
+          tabWebCallbacks.onTrackerBlocked(currentTab.id, bytesSaved)
+        } else {
+          scopeRecordSwTelemetry(bytesSaved)
+        }
+      }
+    }
+    // Safety fallback if invoked headlessly without a Compose frame callback.
+    viewModelScope.launch {
+      delay(1500L)
+      onFirstFrameRendered()
+    }
+  }
+
+  /**
+   * Executes non-essential cold-start work strictly after Frame 1 has been drawn:
+   * uBlock index loading/compilation, WorkManager filter updates, favicon disk indexing,
+   * WireGuard/relay startup, Room session hygiene, MediaSession binding, and single standby WebView prewarm.
+   */
+  fun onFirstFrameRendered() {
+    if (!postFirstFrameStarted.compareAndSet(false, true)) return
+
+    UBlockEngine.warmUpAsync(app)
+    FilterListUpdateWorker.schedulePeriodic(app)
+    FaviconCache.warmUpIndexAsync(app, viewModelScope)
     refreshAutofillStates()
+    mediaManager.connect()
+
+    runCatching {
+      Looper.myQueue().addIdleHandler {
+        if (_tabs.value.all { it.isSpeedDial }) {
+          webViewPool.prewarmSingleStandbyWebView()
+        }
+        false
+      }
+    }
+
     val baselineUidBytes = readAppUidTotalBytes()
     viewModelScope.launch {
       while (isActive) {
@@ -301,6 +357,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         delay(2500L)
       }
     }
+
     viewModelScope.launch {
       withContext(Dispatchers.IO) {
         repository.initializeCleanSession()
@@ -315,25 +372,30 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         webViewPool.wipeAllCacheAndCookies()
       }
     }
+
     viewModelScope.launch {
       var lastAdBlockConfig: Pair<AdBlockLevel, String>? = null
       settings.collect { currentSettings ->
         val configKey = Pair(currentSettings.adBlockLevel, currentSettings.ublockCustomFilters)
         if (lastAdBlockConfig != configKey) {
           lastAdBlockConfig = configKey
-          UBlockEngine.updateProtectionLevel(
-            level = currentSettings.adBlockLevel,
-            rawCustomRules = currentSettings.ublockCustomFilters,
-          )
+          withContext(Dispatchers.IO) {
+            UBlockEngine.updateProtectionLevel(
+              level = currentSettings.adBlockLevel,
+              rawCustomRules = currentSettings.ublockCustomFilters,
+            )
+          }
           webViewPool.syncAdBlockerScripts()
         }
         webViewPool.refreshSettings(currentSettings)
         vpnCoordinator.syncSavedConfigs(currentSettings)
       }
     }
+
     viewModelScope.launch {
       repository.sitePermissions.collect { entities -> webViewPool.syncPersistedSitePermissions(entities) }
     }
+
     viewModelScope.launch {
       repository.siteSettings.collect { entities ->
         webViewPool.syncSiteHostOverrides(entities)
@@ -354,13 +416,31 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
       }
     }
-    mediaManager.connect()
   }
 
   // ---- Delegated Tab Navigation & Lifecycle ----
   fun navigate(rawInput: String, overrideEngine: SearchEngine? = null) = navActions.navigate(rawInput, overrideEngine)
   fun hardReloadActiveTab() = navActions.hardReloadActiveTab()
-  @Suppress("UNUSED_PARAMETER") fun onOmniboxQueryChanged(query: String) = Unit
+
+  fun onOmniboxQueryChanged(query: String) {
+    omniboxPrefetchJob?.cancel()
+    val trimmed = query.trim()
+    if (trimmed.length < 2) return
+    omniboxPrefetchJob =
+      viewModelScope.launch {
+        delay(150L)
+        val topTarget =
+          resolveTopOmniboxPrewarmUrl(
+            query = trimmed,
+            bookmarks = bookmarks.value,
+            speedDialItems = speedDialItems.value,
+            searchEngine = settings.value.searchEngine,
+          )
+        if (!topTarget.isNullOrBlank()) {
+          speedEngine.prewarmOrigin(topTarget)
+        }
+      }
+  }
   fun goBack(): Boolean = navActions.goBack()
   fun goForward() = navActions.goForward()
   fun reloadOrStop() = navActions.reloadOrStop()
@@ -491,6 +571,46 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
+  fun updateFilterListsNow(manifestUrl: String = settings.value.filterListManifestUrl) {
+    if (_isUpdatingFilterLists.value) return
+    val targetUrl = manifestUrl.trim().ifBlank { FilterListUpdater.DEFAULT_MANIFEST_URL }
+    _isUpdatingFilterLists.value = true
+    viewModelScope.launch {
+      try {
+        when (val result = FilterListUpdater.checkAndUpdateFromManifest(app, speedEngine.okHttpClient, targetUrl)) {
+          is FilterUpdateResult.Updated -> {
+            repository.preferences.recordFilterListUpdate(
+              manifestUrl = targetUrl,
+              version = result.version,
+              updatedAtMs = System.currentTimeMillis(),
+            )
+            webViewPool.syncAdBlockerScripts()
+            showMessage("Filter lists updated to v${result.version} (${result.totalRules} rules)")
+          }
+          is FilterUpdateResult.AlreadyUpToDate -> {
+            repository.preferences.recordFilterListUpdate(
+              manifestUrl = targetUrl,
+              version = result.version,
+              updatedAtMs = System.currentTimeMillis(),
+            )
+            showMessage("Filter lists up to date (v${result.version}, ${result.totalRules} rules)")
+          }
+          is FilterUpdateResult.Failed -> {
+            showMessage("Filter update failed: ${result.reason}")
+          }
+        }
+      } finally {
+        _isUpdatingFilterLists.value = false
+      }
+    }
+  }
+
+  private fun scopeRecordSwTelemetry(bytesSaved: Long) {
+    viewModelScope.launch {
+      repository.preferences.recordTelemetry(trackersBlocked = 1, bytesSaved = bytesSaved, loadTimeMs = 0L)
+    }
+  }
+
   fun toggleLiteMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setLiteMode(enabled) } }
   fun toggleHttpsOnly(enabled: Boolean) { viewModelScope.launch { repository.preferences.setHttpsOnly(enabled) } }
   fun clearSitePermissions() {
@@ -558,6 +678,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     contentDisposition: String,
     hasUserGesture: Boolean,
     sourceTabId: String,
+    contentLengthBytes: Long = -1L,
   ) {
     if (speedEngine.isKillSwitchBlocking) {
       showMessage("Download blocked by VPN Kill Switch")
@@ -567,6 +688,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val referer = sourceUrl.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
     val trimmed = url.trim()
     val isData = trimmed.startsWith("data:", ignoreCase = true)
+    val resolvedSizeBytes =
+      when {
+        contentLengthBytes > 0L -> contentLengthBytes
+        isData -> MediaDownloader.parseDataUrl(trimmed)?.bytes?.size?.toLong()
+        else -> null
+      }
     val normalizedMime = MediaDownloader.normalizeMimeType(mimeType)
     val guessedName =
       MediaDownloader.sanitizeFileNamePreservingExtension(
@@ -602,6 +729,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             WebViewTabPool.normalizeHostKey(trimmed).ifBlank { "this webpage" }
           },
           isDataOrBlob = isData,
+          contentLengthBytes = resolvedSizeBytes,
         )
     }
   }
@@ -740,8 +868,48 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
   override fun onCleared() {
     super.onCleared()
+    omniboxPrefetchJob?.cancel()
     mediaManager.release()
     vpnCoordinator.stopWireGuardStatsPolling()
     webViewPool.destroyAllTabs()
+  }
+
+  companion object {
+    /**
+     * Resolves the single highest-confidence next destination URL for DNS/TLS pre-warming
+     * while the user types in the omnibox.
+     */
+    internal fun resolveTopOmniboxPrewarmUrl(
+      query: String,
+      bookmarks: List<BookmarkEntity>,
+      speedDialItems: List<BookmarkEntity>,
+      searchEngine: SearchEngine,
+    ): String? {
+      val trimmed = query.trim()
+      if (trimmed.length < 2) return null
+
+      // 1. Direct URL or host-like input wins immediately
+      NetCruiserSpeedEngine.normalizeInputToUrl(trimmed, searchEngine, forceUrlOnly = true)?.let {
+        return it
+      }
+
+      // 2. Single highest-ranked pinned Speed Dial or bookmark match
+      val candidates = speedDialItems + bookmarks
+      val hostPrefixMatch =
+        candidates.firstOrNull { item ->
+          WebViewTabPool.normalizeHostKey(item.url).startsWith(trimmed, ignoreCase = true)
+        }
+      if (hostPrefixMatch != null) return hostPrefixMatch.url
+
+      val titleOrUrlMatch =
+        candidates.firstOrNull { item ->
+          item.title.contains(trimmed, ignoreCase = true) ||
+            item.url.contains(trimmed, ignoreCase = true)
+        }
+      if (titleOrUrlMatch != null) return titleOrUrlMatch.url
+
+      // 3. Likely search submission: prewarm active search engine origin
+      return "https://${searchEngine.domain}"
+    }
   }
 }

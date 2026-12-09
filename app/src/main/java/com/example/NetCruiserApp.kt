@@ -2,7 +2,6 @@ package com.example
 
 import android.app.Application
 import com.example.browser.NetCruiserSpeedEngine
-import com.example.browser.ublock.UBlockEngine
 import com.example.data.AppDatabase
 import com.example.data.BrowserRepository
 import com.example.data.NetCruiserPreferences
@@ -23,8 +22,7 @@ class NetCruiserApp : Application() {
     database = AppDatabase.getInstance(this)
     repository = BrowserRepository(database, NetCruiserPreferences(this))
     speedEngine = NetCruiserSpeedEngine(this)
-    // Start Chromium initialization & uBlock Origin filter compilation asynchronously at launch.
+    // Start Chromium initialization asynchronously; non-essential subsystems wait for Frame 1.
     speedEngine.warmUpChromiumAsync()
-    UBlockEngine.warmUpAsync(this)
   }
 }

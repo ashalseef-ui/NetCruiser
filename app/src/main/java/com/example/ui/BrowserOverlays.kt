@@ -230,8 +230,12 @@ internal fun WebDownloadConfirmDialog(
           style = MaterialTheme.typography.titleSmall,
           color = MaterialTheme.colorScheme.onSurface,
         )
+        val formattedSize =
+          prompt.contentLengthBytes?.takeIf { it > 0L }?.let { bytes ->
+            com.example.ui.components.formatBytes(bytes)
+          } ?: "Unknown size"
         Text(
-          text = "Type: ${prompt.mimeType}",
+          text = "Size: $formattedSize • Type: ${prompt.mimeType}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

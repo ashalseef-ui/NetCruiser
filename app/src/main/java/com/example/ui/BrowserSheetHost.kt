@@ -3,6 +3,8 @@ package com.example.ui
 import android.app.Activity
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
 import com.example.data.BrowserTabState
@@ -132,12 +134,15 @@ internal fun BrowserSheetHost(
     }
 
     BrowserSheet.SECURITY_TELEMETRY -> {
+      val isUpdatingFilterLists by viewModel.isUpdatingFilterLists.collectAsStateWithLifecycle()
       SecurityTelemetrySheet(
         tab = activeTab,
         settings = settings,
         sessionDataUsedBytes = sessionDataUsedBytes,
+        isUpdatingFilterLists = isUpdatingFilterLists,
         onSelectAdBlockLevel = viewModel::setAdBlockLevel,
         onSaveCustomFilters = viewModel::saveUBlockCustomFilters,
+        onUpdateFilterLists = viewModel::updateFilterListsNow,
         onToggleHttpsOnly = viewModel::toggleHttpsOnly,
         onToggleDarkWeb = viewModel::toggleDarkWeb,
         onToggleSiteAdBlockPause = viewModel::toggleCurrentSiteAdBlockPause,

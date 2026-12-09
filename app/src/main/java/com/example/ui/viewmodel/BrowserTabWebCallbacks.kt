@@ -37,6 +37,7 @@ internal class BrowserTabWebCallbacks(
     contentDisposition: String,
     hasUserGesture: Boolean,
     sourceTabId: String,
+    contentLengthBytes: Long,
   ) -> Unit,
   private val onFullscreenViewChanged: (Pair<View, WebChromeClient.CustomViewCallback>?) -> Unit,
   private val onClearFullscreenView: () -> Unit,
@@ -139,8 +140,9 @@ internal class BrowserTabWebCallbacks(
     mimeType: String,
     hasUserGesture: Boolean,
     tabId: String,
+    contentLengthBytes: Long,
   ) {
-    onDownloadRequestedFromWeb(url, mimeType, contentDisposition, hasUserGesture, tabId)
+    onDownloadRequestedFromWeb(url, mimeType, contentDisposition, hasUserGesture, tabId, contentLengthBytes)
   }
 
   override fun onOpenNewTabRequested(url: String) {

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.BrowserSettings
 import com.example.ui.theme.LocalNetCruiserColors
 import com.example.vpn.ProxyProtocolFilter
@@ -55,8 +60,9 @@ import com.example.vpn.WireGuardMode
 import java.nio.charset.StandardCharsets
 
 /**
- * Network & Tunnel modal sheet coordinating WireGuard VPN and DE/IN-prioritized HTTP/SOCKS5 web
- * proxies.
+ * Network & Tunnel modal sheet coordinating direct connection telemetry plus an Advanced section
+ * for WireGuard VPN (WARP & custom `.conf`) and custom HTTP/SOCKS5 web proxies (with optional
+ * public scraped relays gated behind [BuildConfig.ENABLE_PUBLIC_PROXIES]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,11 +88,13 @@ fun FreePublicVpnSheet(
   onSelectCountryFilter: (String) -> Unit,
   onConnectCustomProxy: (String, String) -> Unit,
   onDismiss: () -> Unit,
+  enablePublicProxiesFeature: Boolean = BuildConfig.ENABLE_PUBLIC_PROXIES,
 ) {
   val context = LocalContext.current
   val ncColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+  var showAdvancedSection by remember { mutableStateOf(true) }
   var showWireGuardDetails by remember {
     mutableStateOf(
       state.isWireGuardActive ||
@@ -109,10 +117,12 @@ fun FreePublicVpnSheet(
   var pendingPublicProxyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
   val runWithPublicProxyWarning: (() -> Unit) -> Unit = { action ->
-    if (settings.publicScrapedProxiesEnabled && settings.hasSeenPublicProxyWarning) {
-      action()
-    } else {
-      pendingPublicProxyAction = action
+    if (enablePublicProxiesFeature) {
+      if (settings.publicScrapedProxiesEnabled && settings.hasSeenPublicProxyWarning) {
+        action()
+      } else {
+        pendingPublicProxyAction = action
+      }
     }
   }
 
@@ -188,79 +198,135 @@ fun FreePublicVpnSheet(
       }
 
       item {
-        VpnWireGuardSectionCard(
-          state = state,
-          settings = settings,
-          showDetails = showWireGuardDetails,
-          showCustomEditor = showCustomWgEditor,
-          customConfText = customWgConfText,
-          customName = customWgName,
-          onToggleDetails = { showWireGuardDetails = !showWireGuardDetails },
-          onToggleCustomEditor = { showCustomWgEditor = !showCustomWgEditor },
-          onCustomConfChange = { customWgConfText = it },
-          onCustomNameChange = { customWgName = it },
-          onPickConfFile = { confFilePickerLauncher.launch(arrayOf("*/*")) },
-          onConnectWarp = onConnectWarp,
-          onConnectSavedCustomWg = onConnectSavedCustomWg,
-          onConnectCustomWgConf = { conf, name ->
-            onConnectCustomWgConf(conf, name)
-            showCustomWgEditor = false
-          },
-          onDisconnectWireGuard = onDisconnectWireGuard,
-          onToggleAutoWireGuardOnLaunch = onToggleAutoWireGuardOnLaunch,
-          onToggleWireGuardKillSwitch = onToggleWireGuardKillSwitch,
-          onResetKillSwitch = onResetKillSwitch,
-        )
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = ncColors.cardElevatedSurface,
+          border = BorderStroke(1.dp, ncColors.cardBorder),
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(16.dp))
+              .clickable { showAdvancedSection = !showAdvancedSection }
+              .testTag("vpn_advanced_section_toggle"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Tune,
+              contentDescription = null,
+              tint = ncColors.brandAccent,
+              modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Advanced",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Cloudflare WARP, WireGuard .conf, and Custom Proxy",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Icon(
+              imageVector = if (showAdvancedSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+              contentDescription = if (showAdvancedSection) "Collapse Advanced" else "Expand Advanced",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
       }
 
-      item {
-        VpnProxySectionCard(
-          state = state,
-          settings = settings,
-          showDetails = showProxyDetails,
-          showCustomInput = showCustomProxyInput,
-          customProxyText = customProxyText,
-          customProxyProtocol = customProxyProtocol,
-          availableCountries = availableCountries,
-          onToggleDetails = { showProxyDetails = !showProxyDetails },
-          onToggleCustomInput = { showCustomProxyInput = !showCustomProxyInput },
-          onCustomProxyTextChange = { customProxyText = it },
-          onCustomProxyProtocolChange = { customProxyProtocol = it },
-          onConnectCustomProxy = { addr, proto ->
-            onConnectCustomProxy(addr, proto)
-            showCustomProxyInput = false
-          },
-          onRefreshRelays = onRefreshRelays,
-          onAutoConnectFastestRelay = onAutoConnectFastestRelay,
-          onRotateProxy = onRotateProxy,
-          onDisconnectRelay = onDisconnectRelay,
-          onToggleAutoProxyFailover = onToggleAutoProxyFailover,
-          onToggleAutoProxyOnLaunch = onToggleAutoProxyOnLaunch,
-          onSetPublicProxiesOptIn = onSetPublicProxiesOptIn,
-          onRequestEnablePublicProxies = {
-            pendingPublicProxyAction = {}
-          },
-          onSelectProtocolFilter = onSelectProtocolFilter,
-          onSelectCountryFilter = onSelectCountryFilter,
-          runWithPublicProxyWarning = runWithPublicProxyWarning,
-        )
-      }
+      if (showAdvancedSection) {
+        item {
+          VpnWireGuardSectionCard(
+            state = state,
+            settings = settings,
+            showDetails = showWireGuardDetails,
+            showCustomEditor = showCustomWgEditor,
+            customConfText = customWgConfText,
+            customName = customWgName,
+            onToggleDetails = { showWireGuardDetails = !showWireGuardDetails },
+            onToggleCustomEditor = { showCustomWgEditor = !showCustomWgEditor },
+            onCustomConfChange = { customWgConfText = it },
+            onCustomNameChange = { customWgName = it },
+            onPickConfFile = { confFilePickerLauncher.launch(arrayOf("*/*")) },
+            onConnectWarp = onConnectWarp,
+            onConnectSavedCustomWg = onConnectSavedCustomWg,
+            onConnectCustomWgConf = { conf, name ->
+              onConnectCustomWgConf(conf, name)
+              showCustomWgEditor = false
+            },
+            onDisconnectWireGuard = onDisconnectWireGuard,
+            onToggleAutoWireGuardOnLaunch = onToggleAutoWireGuardOnLaunch,
+            onToggleWireGuardKillSwitch = onToggleWireGuardKillSwitch,
+            onResetKillSwitch = onResetKillSwitch,
+          )
+        }
 
-      if (showProxyDetails && settings.publicScrapedProxiesEnabled && filteredRelays.isNotEmpty()) {
-        proxyRelayItems(
-          relays = filteredRelays,
-          state = state,
-          onConnectRelay = onConnectRelay,
-          onDisconnectRelay = onDisconnectRelay,
-          runWithPublicProxyWarning = runWithPublicProxyWarning,
-        )
+        item {
+          VpnProxySectionCard(
+            state = state,
+            settings = settings,
+            showDetails = showProxyDetails,
+            showCustomInput = showCustomProxyInput,
+            customProxyText = customProxyText,
+            customProxyProtocol = customProxyProtocol,
+            availableCountries = availableCountries,
+            enablePublicProxiesFeature = enablePublicProxiesFeature,
+            onToggleDetails = { showProxyDetails = !showProxyDetails },
+            onToggleCustomInput = { showCustomProxyInput = !showCustomProxyInput },
+            onCustomProxyTextChange = { customProxyText = it },
+            onCustomProxyProtocolChange = { customProxyProtocol = it },
+            onConnectCustomProxy = { addr, proto ->
+              onConnectCustomProxy(addr, proto)
+              showCustomProxyInput = false
+            },
+            onRefreshRelays = onRefreshRelays,
+            onAutoConnectFastestRelay = onAutoConnectFastestRelay,
+            onRotateProxy = onRotateProxy,
+            onDisconnectRelay = onDisconnectRelay,
+            onToggleAutoProxyFailover = onToggleAutoProxyFailover,
+            onToggleAutoProxyOnLaunch = onToggleAutoProxyOnLaunch,
+            onSetPublicProxiesOptIn = onSetPublicProxiesOptIn,
+            onRequestEnablePublicProxies = {
+              if (enablePublicProxiesFeature) {
+                pendingPublicProxyAction = {}
+              }
+            },
+            onSelectProtocolFilter = onSelectProtocolFilter,
+            onSelectCountryFilter = onSelectCountryFilter,
+            runWithPublicProxyWarning = runWithPublicProxyWarning,
+          )
+        }
+
+        if (
+          enablePublicProxiesFeature &&
+            showProxyDetails &&
+            settings.publicScrapedProxiesEnabled &&
+            filteredRelays.isNotEmpty()
+        ) {
+          proxyRelayItems(
+            relays = filteredRelays,
+            state = state,
+            onConnectRelay = onConnectRelay,
+            onDisconnectRelay = onDisconnectRelay,
+            runWithPublicProxyWarning = runWithPublicProxyWarning,
+          )
+        }
       }
 
       item { Spacer(modifier = Modifier.height(16.dp)) }
     }
   }
 
-  pendingPublicProxyAction?.let { actionToRun ->
+  if (enablePublicProxiesFeature) {
+    pendingPublicProxyAction?.let { actionToRun ->
     AlertDialog(
       onDismissRequest = { pendingPublicProxyAction = null },
       icon = {
@@ -291,15 +357,16 @@ fun FreePublicVpnSheet(
           Text("Enable Anyway")
         }
       },
-      dismissButton = {
-        TextButton(
-          onClick = { pendingPublicProxyAction = null },
-          modifier = Modifier.testTag("cancel_public_proxy_warning_button"),
-        ) {
-          Text("Cancel")
-        }
-      },
-    )
+        dismissButton = {
+          TextButton(
+            onClick = { pendingPublicProxyAction = null },
+            modifier = Modifier.testTag("cancel_public_proxy_warning_button"),
+          ) {
+            Text("Cancel")
+          }
+        },
+      )
+    }
   }
 }
 

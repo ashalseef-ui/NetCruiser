@@ -1,9 +1,11 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /** Persisted user bookmark or Start Page Speed Dial workspace pin. */
+@Immutable
 @Entity(tableName = "bookmarks")
 data class BookmarkEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -16,6 +18,7 @@ data class BookmarkEntity(
 )
 
 /** Ephemeral history schema; cleared on startup and Exit & Erase for zero-history privacy. */
+@Immutable
 @Entity(tableName = "history_entries")
 data class HistoryEntryEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -27,6 +30,7 @@ data class HistoryEntryEntity(
 )
 
 /** Tracked file or adaptive-stream download record stored in Room. */
+@Immutable
 @Entity(tableName = "downloads")
 data class DownloadItemEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -41,6 +45,7 @@ data class DownloadItemEntity(
 )
 
 /** Per-origin site permission decision (Camera, Microphone, Location) for standard tabs. */
+@Immutable
 @Entity(
   tableName = "site_permissions",
   primaryKeys = ["host", "permissionType"],
@@ -53,6 +58,7 @@ data class SitePermissionEntity(
 )
 
 /** Per-host browser behavior overrides (JavaScript and Desktop Mode). Null inherits global default. */
+@Immutable
 @Entity(tableName = "site_settings")
 data class SiteSettingEntity(
   @PrimaryKey val host: String,

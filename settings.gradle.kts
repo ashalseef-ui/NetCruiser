@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "NetCruiser"
 
 include(":app")
+include(":benchmark")

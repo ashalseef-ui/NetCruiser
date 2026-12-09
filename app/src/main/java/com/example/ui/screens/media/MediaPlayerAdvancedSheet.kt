@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +73,9 @@ internal fun PlayerAdvancedControlSheet(
   onResetAutoVideoQuality: () -> Unit,
   onDisableSubtitles: () -> Unit,
   onPickExternalSubtitle: () -> Unit,
+  onSubtitleTextSizeChange: (Float) -> Unit,
+  onSubtitleBottomPaddingChange: (Float) -> Unit,
+  onResetSubtitleStyle: () -> Unit,
   onSelectQueueIndex: (Int) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -232,12 +236,14 @@ internal fun PlayerAdvancedControlSheet(
               onClick = onResetAutoVideoQuality,
             )
             state.videoTracks.forEach { track ->
-              val label = listOfNotNull(track.label, track.sublabel).joinToString(" • ")
-              StudioChoiceChip(
-                label = label,
-                selected = track.isSelected,
-                onClick = { onSelectTrack(track) },
-              )
+              key("${track.groupIndex}_${track.trackIndex}") {
+                val label = listOfNotNull(track.label, track.sublabel).joinToString(" • ")
+                StudioChoiceChip(
+                  label = label,
+                  selected = track.isSelected,
+                  onClick = { onSelectTrack(track) },
+                )
+              }
             }
           }
         }
@@ -250,12 +256,14 @@ internal fun PlayerAdvancedControlSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             state.audioTracks.forEach { track ->
-              val label = listOfNotNull(track.label, track.sublabel).joinToString(" • ")
-              StudioChoiceChip(
-                label = label,
-                selected = track.isSelected,
-                onClick = { onSelectTrack(track) },
-              )
+              key("${track.groupIndex}_${track.trackIndex}") {
+                val label = listOfNotNull(track.label, track.sublabel).joinToString(" • ")
+                StudioChoiceChip(
+                  label = label,
+                  selected = track.isSelected,
+                  onClick = { onSelectTrack(track) },
+                )
+              }
             }
           }
         }
@@ -272,11 +280,13 @@ internal fun PlayerAdvancedControlSheet(
             onClick = onDisableSubtitles,
           )
           state.subtitleTracks.forEach { track ->
-            StudioChoiceChip(
-              label = track.label,
-              selected = !state.subtitlesDisabled && track.isSelected,
-              onClick = { onSelectTrack(track) },
-            )
+            key("${track.groupIndex}_${track.trackIndex}") {
+              StudioChoiceChip(
+                label = track.label,
+                selected = !state.subtitlesDisabled && track.isSelected,
+                onClick = { onSelectTrack(track) },
+              )
+            }
           }
         }
         OutlinedButton(
@@ -302,6 +312,59 @@ internal fun PlayerAdvancedControlSheet(
           )
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Subtitle Size: ${state.subtitleTextSizeSp.toInt()} sp",
+              style = MaterialTheme.typography.labelMedium,
+              color = Color(0xFFD1D1DA),
+            )
+            StudioChoiceChip(
+              label = "Reset Style",
+              selected =
+                kotlin.math.abs(state.subtitleTextSizeSp - MediaPlayerUiState.DEFAULT_SUBTITLE_TEXT_SIZE_SP) < 0.5f &&
+                  kotlin.math.abs(
+                    state.subtitleBottomPaddingFraction - MediaPlayerUiState.DEFAULT_SUBTITLE_BOTTOM_PADDING_FRACTION
+                  ) < 0.005f,
+              onClick = onResetSubtitleStyle,
+              modifier = Modifier.testTag("player_subtitle_style_reset"),
+            )
+          }
+          Slider(
+            value = state.subtitleTextSizeSp,
+            onValueChange = onSubtitleTextSizeChange,
+            valueRange = 12f..32f,
+            modifier = Modifier.fillMaxWidth().testTag("player_subtitle_size_slider"),
+            colors =
+              SliderDefaults.colors(
+                thumbColor = ncColors.brandAccent,
+                activeTrackColor = ncColors.brandAccent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+              ),
+          )
+          Text(
+            text = "Subtitle Bottom Margin: ${(state.subtitleBottomPaddingFraction * 100f).toInt()}%",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFFD1D1DA),
+          )
+          Slider(
+            value = state.subtitleBottomPaddingFraction,
+            onValueChange = onSubtitleBottomPaddingChange,
+            valueRange = 0.02f..0.28f,
+            modifier = Modifier.fillMaxWidth().testTag("player_subtitle_padding_slider"),
+            colors =
+              SliderDefaults.colors(
+                thumbColor = ncColors.brandAccent,
+                activeTrackColor = ncColors.brandAccent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+              ),
+          )
+        }
+
         // Playlist / Queue
         if (state.queue.size > 1) {
           HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
@@ -311,39 +374,41 @@ internal fun PlayerAdvancedControlSheet(
           )
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             state.queue.forEachIndexed { index, item ->
-              val isCurrent = index == state.currentQueueIndex
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color =
-                  if (isCurrent) ncColors.brandAccent.copy(alpha = 0.22f)
-                  else Color.White.copy(alpha = 0.06f),
-                border =
-                  if (isCurrent) BorderStroke(1.dp, ncColors.brandAccent)
-                  else null,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectQueueIndex(index) },
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+              key("${index}_${item.url}") {
+                val isCurrent = index == state.currentQueueIndex
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color =
+                    if (isCurrent) ncColors.brandAccent.copy(alpha = 0.22f)
+                    else Color.White.copy(alpha = 0.06f),
+                  border =
+                    if (isCurrent) BorderStroke(1.dp, ncColors.brandAccent)
+                    else null,
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .minimumInteractiveComponentSize()
+                      .clip(RoundedCornerShape(12.dp))
+                      .clickable { onSelectQueueIndex(index) },
                 ) {
-                  Text(
-                    text = "${index + 1}.",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isCurrent) ncColors.brandAccent else Color(0xFFA0A4B0),
-                  )
-                  Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                  )
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text(
+                      text = "${index + 1}.",
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                      color = if (isCurrent) ncColors.brandAccent else Color(0xFFA0A4B0),
+                    )
+                    Text(
+                      text = item.title,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = Color.White,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f),
+                    )
+                  }
                 }
               }
             }

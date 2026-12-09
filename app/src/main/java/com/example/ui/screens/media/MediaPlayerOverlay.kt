@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.util.TypedValue
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -118,6 +119,9 @@ fun MediaPlayerOverlay(
   onResetAutoVideoQuality: () -> Unit,
   onDisableSubtitles: () -> Unit,
   onAttachExternalSubtitle: (Uri, String, String?) -> Unit,
+  onSubtitleTextSizeChange: (Float) -> Unit = {},
+  onSubtitleBottomPaddingChange: (Float) -> Unit = {},
+  onResetSubtitleStyle: () -> Unit = {},
   onCycleResizeMode: () -> Unit,
   onToggleLandscapeLock: () -> Unit,
   onEnterPip: () -> Unit,
@@ -224,6 +228,7 @@ fun MediaPlayerOverlay(
     modifier =
       modifier
         .fillMaxSize()
+        .testTag("media_player_overlay")
         .background(Color.Black)
         .onSizeChanged { canvasSize = it }
         .pointerInput(Unit) {
@@ -359,6 +364,12 @@ fun MediaPlayerOverlay(
               )
             useController = false
             resizeMode = state.resizeMode
+            subtitleView?.apply {
+              setApplyEmbeddedStyles(true)
+              setApplyEmbeddedFontSizes(false)
+              setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, state.subtitleTextSizeSp)
+              setBottomPaddingFraction(state.subtitleBottomPaddingFraction)
+            }
             player = controller
             keepScreenOn = true
             playerViewRef = this
@@ -367,6 +378,10 @@ fun MediaPlayerOverlay(
         update = { view ->
           if (view.player !== controller) view.player = controller
           view.resizeMode = state.resizeMode
+          view.subtitleView?.apply {
+            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, state.subtitleTextSizeSp)
+            setBottomPaddingFraction(state.subtitleBottomPaddingFraction)
+          }
         },
         modifier = Modifier.fillMaxSize(),
       )
@@ -655,6 +670,9 @@ fun MediaPlayerOverlay(
         onResetAutoVideoQuality = onResetAutoVideoQuality,
         onDisableSubtitles = onDisableSubtitles,
         onPickExternalSubtitle = { subtitlePicker.launch(arrayOf("*/*")) },
+        onSubtitleTextSizeChange = onSubtitleTextSizeChange,
+        onSubtitleBottomPaddingChange = onSubtitleBottomPaddingChange,
+        onResetSubtitleStyle = onResetSubtitleStyle,
         onSelectQueueIndex = { idx ->
           onSelectQueueIndex(idx)
           showStudioSheet = false
