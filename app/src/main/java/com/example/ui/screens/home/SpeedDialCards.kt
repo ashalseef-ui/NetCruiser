@@ -53,7 +53,7 @@ internal fun SpeedDialTopHeader(
   isIncognito: Boolean,
   onNewPrivateTab: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -66,7 +66,7 @@ internal fun SpeedDialTopHeader(
     ) {
       Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isIncognito) voltColors.incognitoAccent else voltColors.brandAccent,
+        color = if (isIncognito) ncColors.incognitoAccent else ncColors.brandAccent,
         modifier = Modifier.size(36.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -74,7 +74,7 @@ internal fun SpeedDialTopHeader(
             imageVector =
               if (isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Explore,
             contentDescription = null,
-            tint = if (isIncognito) Color.White else voltColors.onBrandAccent,
+            tint = if (isIncognito) Color.White else ncColors.onBrandAccent,
             modifier = Modifier.size(20.dp),
           )
         }
@@ -91,7 +91,7 @@ internal fun SpeedDialTopHeader(
           text = if (isIncognito) "Ephemeral private session" else "Private, fast & ad-free",
           style = MaterialTheme.typography.labelSmall,
           color =
-            if (isIncognito) voltColors.incognitoAccent
+            if (isIncognito) ncColors.incognitoAccent
             else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -102,8 +102,8 @@ internal fun SpeedDialTopHeader(
     if (!isIncognito) {
       Surface(
         shape = RoundedCornerShape(100.dp),
-        color = voltColors.incognitoAccent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, voltColors.incognitoAccent.copy(alpha = 0.4f)),
+        color = ncColors.incognitoAccent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, ncColors.incognitoAccent.copy(alpha = 0.4f)),
         modifier =
           Modifier.minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(100.dp))
@@ -117,7 +117,7 @@ internal fun SpeedDialTopHeader(
           Icon(
             imageVector = Icons.Outlined.VisibilityOff,
             contentDescription = stringResource(R.string.new_private_tab),
-            tint = voltColors.incognitoAccent,
+            tint = ncColors.incognitoAccent,
             modifier = Modifier.size(16.dp),
           )
         }
@@ -138,7 +138,7 @@ internal fun SpeedDialPinnedSection(
   onOpenUrl: (String) -> Unit,
   onLongPressTile: (BookmarkEntity) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(
@@ -153,7 +153,7 @@ internal fun SpeedDialPinnedSection(
       )
       Surface(
         shape = RoundedCornerShape(100.dp),
-        color = voltColors.brandAccent.copy(alpha = 0.14f),
+        color = ncColors.brandAccent.copy(alpha = 0.14f),
         modifier =
           Modifier.minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(100.dp))
@@ -168,13 +168,13 @@ internal fun SpeedDialPinnedSection(
           Icon(
             imageVector = Icons.Default.Add,
             contentDescription = null,
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
             modifier = Modifier.size(15.dp),
           )
           Text(
             text = "Pin Site",
             style = MaterialTheme.typography.labelMedium,
-            color = voltColors.brandAccent,
+            color = ncColors.brandAccent,
           )
         }
       }
@@ -183,8 +183,8 @@ internal fun SpeedDialPinnedSection(
     if (speedDialItems.isEmpty()) {
       Surface(
         shape = RoundedCornerShape(20.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.cardSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -195,7 +195,7 @@ internal fun SpeedDialPinnedSection(
           Icon(
             imageVector = Icons.Default.Explore,
             contentDescription = null,
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
             modifier = Modifier.size(20.dp),
           )
           Text(
@@ -219,13 +219,13 @@ internal fun SpeedDialPinnedSection(
                 item.title.firstOrNull()?.uppercaseChar()?.toString()
                   ?: host.firstOrNull()?.uppercaseChar()?.toString()
                   ?: "N"
-              val tileAccent = tileColorForHost(host, voltColors.isLightTheme)
+              val tileAccent = tileColorForHost(host, ncColors.isLightTheme)
               val tileShape = RoundedCornerShape(20.dp)
 
               Surface(
                 shape = tileShape,
-                color = voltColors.cardSurface,
-                border = BorderStroke(1.dp, voltColors.cardBorder),
+                color = ncColors.cardSurface,
+                border = BorderStroke(1.dp, ncColors.cardBorder),
                 modifier =
                   Modifier.weight(1f)
                     .minimumInteractiveComponentSize()

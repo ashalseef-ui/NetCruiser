@@ -67,7 +67,7 @@ object DeviceTraceCleaner {
       if (dbDir.exists() && dbDir.isDirectory) {
         dbDir.listFiles()?.forEach { file ->
           // Room tables are cleared cleanly via SQL DELETE; delete all WebView/legacy SQLite files
-          if (!file.name.startsWith("volt_browser.db")) {
+          if (!file.name.startsWith("netcruiser_browser.db")) {
             deleteDirectoryRecursively(file)
           }
         }

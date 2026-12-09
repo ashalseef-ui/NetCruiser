@@ -53,7 +53,7 @@ fun OmniboxQuickBar(
   onCloseTray: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val engineListState = rememberLazyListState()
 
@@ -66,7 +66,7 @@ fun OmniboxQuickBar(
 
   Surface(
     modifier = modifier.fillMaxWidth().testTag("omnibox_quick_bar"),
-    color = voltColors.dockSurface,
+    color = ncColors.dockSurface,
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
       Row(
@@ -82,16 +82,16 @@ fun OmniboxQuickBar(
         ) {
           items(SearchEngine.entries, key = { it.name }) { engine ->
             val selected = engine == activeEngine
-            val accent = engine.badgeAccentColor(voltColors.isLightTheme)
+            val accent = engine.badgeAccentColor(ncColors.isLightTheme)
             Surface(
               shape = RoundedCornerShape(14.dp),
               color =
                 if (selected) accent.copy(alpha = 0.16f)
-                else voltColors.cardSurface,
+                else ncColors.cardSurface,
               border =
                 BorderStroke(
                   width = if (selected) 1.5.dp else 1.dp,
-                  color = if (selected) accent else voltColors.cardBorder,
+                  color = if (selected) accent else ncColors.cardBorder,
                 ),
               modifier =
                 Modifier.minimumInteractiveComponentSize()
@@ -130,7 +130,7 @@ fun OmniboxQuickBar(
                       ),
                     color =
                       if (selected) {
-                        if (voltColors.isLightTheme || accent.luminanceApprox() < 0.55f) Color.White
+                        if (ncColors.isLightTheme || accent.luminanceApprox() < 0.55f) Color.White
                         else Color(0xFF141417)
                       } else {
                         accent
@@ -172,7 +172,7 @@ fun OmniboxQuickBar(
         }
       }
 
-      HorizontalDivider(thickness = 0.5.dp, color = voltColors.cardBorder.copy(alpha = 0.6f))
+      HorizontalDivider(thickness = 0.5.dp, color = ncColors.cardBorder.copy(alpha = 0.6f))
     }
   }
 }

@@ -70,7 +70,7 @@ fun SettingsSheet(
   onSelectThemeMode: (AppThemeMode) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val siteHost = if (activeTab.isSpeedDial) "" else extractHost(activeTab.url)
 
@@ -111,14 +111,14 @@ fun SettingsSheet(
         item {
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = voltColors.cardSurface,
-            border = BorderStroke(1.dp, voltColors.cardBorder),
+            color = ncColors.cardSurface,
+            border = BorderStroke(1.dp, ncColors.cardBorder),
           ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
               Text(
                 text = "Data & Media",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = voltColors.brandAccent,
+                color = ncColors.brandAccent,
                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
               )
               SettingToggleRow(
@@ -130,7 +130,7 @@ fun SettingsSheet(
                 onCheckedChange = onToggleLiteMode,
                 switchTag = "data_saver_switch",
               )
-              HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
+              HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.6f))
               SettingToggleRow(
                 icon = Icons.Default.VideoSettings,
                 title = "Media Compatibility Mode",
@@ -158,14 +158,14 @@ fun SettingsSheet(
             else (activeTab.siteDesktopOverride ?: settings.desktopModeEnabled)
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = voltColors.cardSurface,
-            border = BorderStroke(1.dp, voltColors.cardBorder),
+            color = ncColors.cardSurface,
+            border = BorderStroke(1.dp, ncColors.cardBorder),
           ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
               Text(
                 text = "Desktop Mode",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = voltColors.brandAccent,
+                color = ncColors.brandAccent,
                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
               )
               SettingToggleRow(
@@ -176,7 +176,7 @@ fun SettingsSheet(
                 onCheckedChange = onToggleDesktopMode,
                 switchTag = "global_desktop_mode_switch",
               )
-              HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
+              HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.6f))
               SettingToggleRow(
                 icon = Icons.Default.DesktopWindows,
                 title = "Per-Site Desktop Override",
@@ -218,12 +218,12 @@ fun SettingsSheet(
               Surface(
                 shape = cardShape,
                 color =
-                  if (selected) voltColors.brandAccent.copy(alpha = 0.14f)
-                  else voltColors.cardSurface,
+                  if (selected) ncColors.brandAccent.copy(alpha = 0.14f)
+                  else ncColors.cardSurface,
                 border =
                   BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) voltColors.brandAccent else voltColors.cardBorder,
+                    color = if (selected) ncColors.brandAccent else ncColors.cardBorder,
                   ),
                 modifier =
                   Modifier.weight(1f)
@@ -264,7 +264,7 @@ fun SettingsSheet(
                     Icon(
                       imageVector = Icons.Default.Check,
                       contentDescription = "Selected",
-                      tint = voltColors.brandAccent,
+                      tint = ncColors.brandAccent,
                       modifier = Modifier.size(16.dp),
                     )
                   }
@@ -277,8 +277,8 @@ fun SettingsSheet(
         item {
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = voltColors.emeraldShield.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, voltColors.emeraldShield.copy(alpha = 0.35f)),
+            color = ncColors.emeraldShield.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, ncColors.emeraldShield.copy(alpha = 0.35f)),
           ) {
             Column(
               modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -287,7 +287,7 @@ fun SettingsSheet(
               Text(
                 text = "Private by Default",
                 style = MaterialTheme.typography.titleSmall,
-                color = voltColors.emeraldShield,
+                color = ncColors.emeraldShield,
               )
               Text(
                 text =

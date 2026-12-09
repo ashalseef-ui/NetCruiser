@@ -74,7 +74,7 @@ internal fun DetectedMediaCard(
   onOpenExternalDetected: (DetectedMediaItem) -> Unit,
   onLongPressDetectedMedia: (DetectedMediaItem) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   var overflowExpanded by remember(item.url) { mutableStateOf(false) }
 
@@ -104,8 +104,8 @@ internal fun DetectedMediaCard(
 
   Surface(
     shape = RoundedCornerShape(18.dp),
-    color = voltColors.cardSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder),
+    color = ncColors.cardSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder),
     modifier =
       Modifier.fillMaxWidth()
         .clip(RoundedCornerShape(18.dp))
@@ -131,8 +131,8 @@ internal fun DetectedMediaCard(
             Modifier.size(38.dp)
               .clip(RoundedCornerShape(12.dp))
               .background(
-                if (item.parentPlaylistUrl != null) voltColors.brandAccent.copy(alpha = 0.16f)
-                else voltColors.amberAccent.copy(alpha = 0.16f)
+                if (item.parentPlaylistUrl != null) ncColors.brandAccent.copy(alpha = 0.16f)
+                else ncColors.amberAccent.copy(alpha = 0.16f)
               ),
           contentAlignment = Alignment.Center,
         ) {
@@ -145,8 +145,8 @@ internal fun DetectedMediaCard(
               },
             contentDescription = null,
             tint =
-              if (item.parentPlaylistUrl != null) voltColors.brandAccent
-              else voltColors.amberAccent,
+              if (item.parentPlaylistUrl != null) ncColors.brandAccent
+              else ncColors.amberAccent,
             modifier = Modifier.size(20.dp),
           )
         }
@@ -222,20 +222,20 @@ internal fun DetectedMediaCard(
       ) {
         Surface(
           shape = RoundedCornerShape(8.dp),
-          color = voltColors.brandAccent.copy(alpha = 0.16f),
+          color = ncColors.brandAccent.copy(alpha = 0.16f),
         ) {
           Text(
             text = kindBadge.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = voltColors.brandAccent,
+            color = ncColors.brandAccent,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
           )
         }
         Surface(
           shape = RoundedCornerShape(8.dp),
           color =
-            if (item.contentSizeBytes != null) voltColors.emeraldShield.copy(alpha = 0.14f)
-            else voltColors.cardElevatedSurface,
+            if (item.contentSizeBytes != null) ncColors.emeraldShield.copy(alpha = 0.14f)
+            else ncColors.cardElevatedSurface,
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -246,14 +246,14 @@ internal fun DetectedMediaCard(
               CircularProgressIndicator(
                 modifier = Modifier.size(10.dp),
                 strokeWidth = 1.5.dp,
-                color = voltColors.emeraldShield,
+                color = ncColors.emeraldShield,
               )
             }
             Text(
               text = sizeText,
               style = MaterialTheme.typography.labelSmall,
               color =
-                if (item.contentSizeBytes != null) voltColors.emeraldShield
+                if (item.contentSizeBytes != null) ncColors.emeraldShield
                 else MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
             )
@@ -262,7 +262,7 @@ internal fun DetectedMediaCard(
         if (durationLabel != null) {
           Surface(
             shape = RoundedCornerShape(8.dp),
-            color = voltColors.cardElevatedSurface,
+            color = ncColors.cardElevatedSurface,
           ) {
             Text(
               text = durationLabel,
@@ -286,8 +286,8 @@ internal fun DetectedMediaCard(
         CompactMediaPillButton(
           icon = Icons.Default.PlayArrow,
           label = "Play",
-          containerColor = voltColors.brandAccent,
-          contentColor = voltColors.onBrandAccent,
+          containerColor = ncColors.brandAccent,
+          contentColor = ncColors.onBrandAccent,
           onClick = { onPlayDetected(item) },
           modifier = Modifier.fillMaxWidth().testTag("sniffer_play_button"),
         )

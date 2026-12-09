@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
 object SecureConfigCipher {
 
   private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-  private const val KEY_ALIAS = "volt_wg_config_aes_v1"
+  private const val KEY_ALIAS = "netcruiser_wg_config_aes_v1"
   private const val PREFIX = "enc:v1:"
   private const val GCM_IV_BYTES = 12
   private const val GCM_TAG_BITS = 128

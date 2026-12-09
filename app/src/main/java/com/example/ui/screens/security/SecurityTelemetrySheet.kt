@@ -72,7 +72,7 @@ fun SecurityTelemetrySheet(
   onWipeSessionNow: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val siteHost = if (tab.isSpeedDial) "" else extractHost(tab.url)
   val isAdShieldActive = settings.ublockEnabled && !tab.isAdBlockPausedForSite
@@ -90,7 +90,7 @@ fun SecurityTelemetrySheet(
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       val isSecureState = tab.isSpeedDial || tab.isSecure
-      val stateTint = if (isSecureState) voltColors.emeraldShield else voltColors.amberAccent
+      val stateTint = if (isSecureState) ncColors.emeraldShield else ncColors.amberAccent
       Surface(
         shape = RoundedCornerShape(20.dp),
         color = stateTint.copy(alpha = 0.10f),
@@ -156,13 +156,13 @@ fun SecurityTelemetrySheet(
           value =
             if (tab.isSpeedDial) "${settings.cumulativeTrackersBlocked}"
             else "${tab.trackersBlockedOnPage}",
-          tint = if (isAdShieldActive) voltColors.emeraldShield else voltColors.amberAccent,
+          tint = if (isAdShieldActive) ncColors.emeraldShield else ncColors.amberAccent,
           modifier = Modifier.weight(1f),
         )
         TelemetryCard(
           label = "SESSION DATA",
           value = formatBytes(sessionDataUsedBytes),
-          tint = voltColors.amberAccent,
+          tint = ncColors.amberAccent,
           modifier = Modifier.weight(1f),
         )
       }
@@ -177,8 +177,8 @@ fun SecurityTelemetrySheet(
 
       Surface(
         shape = RoundedCornerShape(20.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.cardSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
       ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
           SettingToggleRow(
@@ -189,7 +189,7 @@ fun SecurityTelemetrySheet(
             onCheckedChange = onToggleHttpsOnly,
             switchTag = "https_only_switch",
           )
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
+          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.6f))
           SettingToggleRow(
             icon = Icons.Default.DarkMode,
             title = "Dark Web Rendering",
@@ -202,8 +202,8 @@ fun SecurityTelemetrySheet(
 
       Surface(
         shape = RoundedCornerShape(20.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.cardSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
       ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
           Row(
@@ -215,7 +215,7 @@ fun SecurityTelemetrySheet(
               text =
                 if (tab.isSpeedDial) "Per-Site Controls" else "Site Controls • $siteHost",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-              color = voltColors.brandAccent,
+              color = ncColors.brandAccent,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
@@ -249,7 +249,7 @@ fun SecurityTelemetrySheet(
             onCheckedChange = { onToggleSiteAdBlockPause() },
             switchTag = "site_adblock_switch",
           )
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.6f))
+          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.6f))
           SettingToggleRow(
             icon = Icons.Default.Code,
             title = "JavaScript Execution",

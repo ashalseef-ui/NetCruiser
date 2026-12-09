@@ -53,7 +53,7 @@ internal fun HttpsWarningOverlay(
   onGoBack: () -> Unit,
   onContinueInsecure: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   Surface(
     color = MaterialTheme.colorScheme.background,
@@ -68,15 +68,15 @@ internal fun HttpsWarningOverlay(
     ) {
       Surface(
         shape = RoundedCornerShape(22.dp),
-        color = voltColors.amberAccent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, voltColors.amberAccent.copy(alpha = 0.45f)),
+        color = ncColors.amberAccent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, ncColors.amberAccent.copy(alpha = 0.45f)),
         modifier = Modifier.size(72.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Default.Warning,
             contentDescription = null,
-            tint = voltColors.amberAccent,
+            tint = ncColors.amberAccent,
             modifier = Modifier.size(36.dp),
           )
         }
@@ -138,7 +138,7 @@ internal fun SitePermissionPromptDialog(
   prompt: SitePermissionPromptState,
   onDecision: (granted: Boolean, rememberForSite: Boolean) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val permLabels = prompt.requestedTypes.joinToString(", ") { it.label }
 
   AlertDialog(
@@ -147,7 +147,7 @@ internal fun SitePermissionPromptDialog(
       Icon(
         imageVector = Icons.Default.Security,
         contentDescription = null,
-        tint = voltColors.brandAccent,
+        tint = ncColors.brandAccent,
       )
     },
     title = { Text("Permission Request") },
@@ -206,12 +206,12 @@ internal fun FindInPageBar(
   onFindPrev: (String) -> Unit,
   onClose: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   var query by remember { mutableStateOf("") }
 
   Surface(
-    color = voltColors.dockSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder.copy(alpha = 0.6f)),
+    color = ncColors.dockSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder.copy(alpha = 0.6f)),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
@@ -221,8 +221,8 @@ internal fun FindInPageBar(
     ) {
       Surface(
         shape = RoundedCornerShape(14.dp),
-        color = voltColors.omniboxSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.omniboxSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
         modifier = Modifier.weight(1f),
       ) {
         Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -244,7 +244,7 @@ internal fun FindInPageBar(
               MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface
               ),
-            cursorBrush = SolidColor(voltColors.brandAccent),
+            cursorBrush = SolidColor(ncColors.brandAccent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onFindNext(query) }),
             modifier = Modifier.fillMaxWidth(),

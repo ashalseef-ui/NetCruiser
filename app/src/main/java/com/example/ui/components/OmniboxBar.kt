@@ -74,7 +74,7 @@ fun OmniboxDock(
   onSwipeRight: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val focusManager = LocalFocusManager.current
   val haptics = LocalHapticFeedback.current
 
@@ -114,9 +114,9 @@ fun OmniboxDock(
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = deckShape,
-    color = voltColors.dockSurface,
+    color = ncColors.dockSurface,
     border =
-      if (showBottomNavControls) BorderStroke(1.dp, voltColors.cardBorder.copy(alpha = 0.7f))
+      if (showBottomNavControls) BorderStroke(1.dp, ncColors.cardBorder.copy(alpha = 0.7f))
       else null,
     shadowElevation = if (showBottomNavControls) 12.dp else 0.dp,
   ) {
@@ -168,8 +168,8 @@ fun OmniboxDock(
         LinearProgressIndicator(
           progress = { (tab.progress / 100f).coerceIn(0.06f, 1f) },
           modifier = Modifier.fillMaxWidth().height(2.5.dp),
-          color = voltColors.brandAccent,
-          trackColor = voltColors.cardSurface,
+          color = ncColors.brandAccent,
+          trackColor = ncColors.cardSurface,
         )
       }
 
@@ -233,7 +233,7 @@ fun OmniboxDock(
             onCloseTray = { isEngineTrayOpen = false },
           )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = voltColors.cardBorder.copy(alpha = 0.6f))
+        HorizontalDivider(thickness = 0.5.dp, color = ncColors.cardBorder.copy(alpha = 0.6f))
       }
 
       if (showBottomNavControls) {
@@ -258,12 +258,12 @@ private fun FillLoginChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val shape = RoundedCornerShape(100.dp)
   Surface(
     shape = shape,
-    color = voltColors.brandAccent.copy(alpha = 0.14f),
-    border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.5f)),
+    color = ncColors.brandAccent.copy(alpha = 0.14f),
+    border = BorderStroke(1.dp, ncColors.brandAccent.copy(alpha = 0.5f)),
     modifier =
       modifier
         .minimumInteractiveComponentSize()
@@ -279,13 +279,13 @@ private fun FillLoginChip(
       Icon(
         imageVector = Icons.Default.Password,
         contentDescription = "Fill login",
-        tint = voltColors.brandAccent,
+        tint = ncColors.brandAccent,
         modifier = Modifier.size(16.dp),
       )
       Text(
         text = "Fill login",
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = voltColors.brandAccent,
+        color = ncColors.brandAccent,
         maxLines = 1,
       )
     }

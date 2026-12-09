@@ -35,7 +35,7 @@ internal fun MediaHubSnifferTab(
   onOpenExternalDetected: (DetectedMediaItem) -> Unit,
   onLongPressDetectedMedia: (DetectedMediaItem) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
@@ -45,7 +45,7 @@ internal fun MediaHubSnifferTab(
       item {
         Surface(
           shape = RoundedCornerShape(14.dp),
-          color = voltColors.brandAccent.copy(alpha = 0.12f),
+          color = ncColors.brandAccent.copy(alpha = 0.12f),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -55,12 +55,12 @@ internal fun MediaHubSnifferTab(
             CircularProgressIndicator(
               modifier = Modifier.size(16.dp),
               strokeWidth = 2.dp,
-              color = voltColors.brandAccent,
+              color = ncColors.brandAccent,
             )
             Text(
               text = "Scanning page for playable videos...",
               style = MaterialTheme.typography.labelMedium,
-              color = voltColors.brandAccent,
+              color = ncColors.brandAccent,
             )
           }
         }

@@ -36,7 +36,7 @@ fun SpeedDialHome(
   onLongPressTile: (BookmarkEntity) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val isLight = settings.themeMode == AppThemeMode.ZEN_LIGHT
 
@@ -44,7 +44,7 @@ fun SpeedDialHome(
     if (isLight) {
       Brush.verticalGradient(colors = listOf(Color(0xFFEBE4D7).copy(alpha = 0.55f), Color.Transparent))
     } else {
-      Brush.verticalGradient(colors = listOf(voltColors.brandAccent.copy(alpha = 0.08f), Color.Transparent))
+      Brush.verticalGradient(colors = listOf(ncColors.brandAccent.copy(alpha = 0.08f), Color.Transparent))
     }
 
   Box(

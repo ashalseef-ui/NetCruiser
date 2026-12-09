@@ -63,7 +63,7 @@ internal fun UBlockShieldCard(
   onSelectLevel: (AdBlockLevel) -> Unit,
   onSaveCustomFilters: (String) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val isAdShieldActive = settings.ublockEnabled && !tab.isAdBlockPausedForSite
   val stats =
     remember(settings.ublockCustomFilters, settings.adBlockLevel) {
@@ -75,18 +75,18 @@ internal fun UBlockShieldCard(
   val shieldCardTint =
     when {
       settings.adBlockLevel == AdBlockLevel.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
-      tab.isAdBlockPausedForSite -> voltColors.amberAccent
-      else -> voltColors.emeraldShield
+      tab.isAdBlockPausedForSite -> ncColors.amberAccent
+      else -> ncColors.emeraldShield
     }
 
   Surface(
     shape = RoundedCornerShape(20.dp),
-    color = voltColors.cardSurface,
+    color = ncColors.cardSurface,
     border =
       BorderStroke(
         1.dp,
-        if (isAdShieldActive) voltColors.emeraldShield.copy(alpha = 0.45f)
-        else voltColors.cardBorder,
+        if (isAdShieldActive) ncColors.emeraldShield.copy(alpha = 0.45f)
+        else ncColors.cardBorder,
       ),
     modifier = Modifier.fillMaxWidth().testTag("ad_remover_card"),
   ) {
@@ -138,8 +138,8 @@ internal fun UBlockShieldCard(
 
       Surface(
         shape = RoundedCornerShape(14.dp),
-        color = voltColors.omniboxSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.omniboxSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -150,7 +150,7 @@ internal fun UBlockShieldCard(
             val selected = settings.adBlockLevel == level
             val activeColor =
               if (level == AdBlockLevel.OFF) MaterialTheme.colorScheme.onSurfaceVariant
-              else voltColors.emeraldShield
+              else ncColors.emeraldShield
             val pillShape = RoundedCornerShape(10.dp)
             Surface(
               shape = pillShape,
@@ -258,8 +258,8 @@ internal fun UBlockShieldCard(
               shape = RoundedCornerShape(12.dp),
               colors =
                 ButtonDefaults.buttonColors(
-                  containerColor = voltColors.emeraldShield,
-                  contentColor = voltColors.onBrandAccent,
+                  containerColor = ncColors.emeraldShield,
+                  contentColor = ncColors.onBrandAccent,
                 ),
               modifier = Modifier.weight(1f).height(48.dp).testTag("ublock_apply_custom_filters_button"),
             ) {
@@ -274,11 +274,11 @@ internal fun UBlockShieldCard(
 
 @Composable
 private fun RuleStatBadge(label: String, modifier: Modifier = Modifier) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
-    color = voltColors.omniboxSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder),
+    color = ncColors.omniboxSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder),
     modifier = modifier,
   ) {
     Text(

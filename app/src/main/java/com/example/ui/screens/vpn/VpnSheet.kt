@@ -84,7 +84,7 @@ fun FreePublicVpnSheet(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   var showWireGuardDetails by remember {
@@ -267,7 +267,7 @@ fun FreePublicVpnSheet(
         Icon(
           imageVector = Icons.Default.Warning,
           contentDescription = null,
-          tint = voltColors.amberAccent,
+          tint = ncColors.amberAccent,
         )
       },
       title = { Text("Enable Public Proxies?") },
@@ -305,9 +305,9 @@ fun FreePublicVpnSheet(
 
 @Composable
 internal fun VpnStatusBanner(state: VpnTunnelState) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val bannerTint =
-    if (state.isAnyProtectionActive) voltColors.emeraldShield else voltColors.brandAccent
+    if (state.isAnyProtectionActive) ncColors.emeraldShield else ncColors.brandAccent
   Surface(
     shape = RoundedCornerShape(20.dp),
     color = bannerTint.copy(alpha = 0.10f),
@@ -348,7 +348,7 @@ internal fun VpnStatusBanner(state: VpnTunnelState) {
               else "Exit: ${state.currentExitIp}",
             style = MaterialTheme.typography.bodySmall,
             color =
-              if (state.isAnyProtectionActive) voltColors.emeraldShield
+              if (state.isAnyProtectionActive) ncColors.emeraldShield
               else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -357,8 +357,8 @@ internal fun VpnStatusBanner(state: VpnTunnelState) {
         Surface(
           shape = RoundedCornerShape(100.dp),
           color =
-            if (state.isAnyProtectionActive) voltColors.emeraldShield.copy(alpha = 0.18f)
-            else voltColors.cardSurface,
+            if (state.isAnyProtectionActive) ncColors.emeraldShield.copy(alpha = 0.18f)
+            else ncColors.cardSurface,
         ) {
           Text(
             text =
@@ -370,7 +370,7 @@ internal fun VpnStatusBanner(state: VpnTunnelState) {
               },
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color =
-              if (state.isAnyProtectionActive) voltColors.emeraldShield
+              if (state.isAnyProtectionActive) ncColors.emeraldShield
               else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
           )
@@ -380,7 +380,7 @@ internal fun VpnStatusBanner(state: VpnTunnelState) {
         Text(
           text = msg,
           style = MaterialTheme.typography.labelSmall,
-          color = voltColors.amberAccent,
+          color = ncColors.amberAccent,
         )
       }
     }

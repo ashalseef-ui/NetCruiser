@@ -139,7 +139,7 @@ internal class MediaExportHelper(private val context: Context) {
     }
     runCatching {
       val manager = context.getSystemService(NotificationManager::class.java) ?: return
-      val channelId = "volt_downloads"
+      val channelId = "netcruiser_downloads"
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val channel =
           NotificationChannel(

@@ -85,7 +85,7 @@ fun TabSwitcherOverlay(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   var filterMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Standard, 2 = Private
@@ -160,8 +160,8 @@ fun TabSwitcherOverlay(
           }
           Surface(
             shape = CircleShape,
-            color = voltColors.cardSurface,
-            border = BorderStroke(1.dp, voltColors.cardBorder),
+            color = ncColors.cardSurface,
+            border = BorderStroke(1.dp, ncColors.cardBorder),
           ) {
             IconButton(
               onClick = onDismiss,
@@ -184,18 +184,18 @@ fun TabSwitcherOverlay(
         val standardCount = tabs.count { !it.isIncognito }
         val privateCount = tabs.count { it.isIncognito }
         listOf(
-          Triple(0, "All (${tabs.size})", voltColors.brandAccent),
+          Triple(0, "All (${tabs.size})", ncColors.brandAccent),
           Triple(1, "Standard ($standardCount)", MaterialTheme.colorScheme.onSurface),
-          Triple(2, "Private ($privateCount)", voltColors.incognitoAccent),
+          Triple(2, "Private ($privateCount)", ncColors.incognitoAccent),
         ).forEach { (idx, label, accent) ->
           val selected = filterMode == idx
           Surface(
             shape = RoundedCornerShape(100.dp),
-            color = if (selected) accent.copy(alpha = 0.16f) else voltColors.cardSurface,
+            color = if (selected) accent.copy(alpha = 0.16f) else ncColors.cardSurface,
             border =
               BorderStroke(
                 1.dp,
-                if (selected) accent.copy(alpha = 0.65f) else voltColors.cardBorder,
+                if (selected) accent.copy(alpha = 0.65f) else ncColors.cardBorder,
               ),
             modifier =
               Modifier.heightIn(min = 48.dp)
@@ -242,9 +242,9 @@ fun TabSwitcherOverlay(
             val isActive = tab.id == activeTabId
             val accentColor =
               when {
-                tab.isIncognito -> voltColors.incognitoAccent
-                isActive -> voltColors.brandAccent
-                else -> voltColors.cardBorder
+                tab.isIncognito -> ncColors.incognitoAccent
+                isActive -> ncColors.brandAccent
+                else -> ncColors.cardBorder
               }
             val cardShape = RoundedCornerShape(22.dp)
             val swipeOffsetX = remember(tab.id) { Animatable(0f) }
@@ -283,7 +283,7 @@ fun TabSwitcherOverlay(
                     .clip(cardShape)
                     .border(
                       width = if (isActive) 2.dp else 1.dp,
-                      color = if (isActive) accentColor else voltColors.cardBorder,
+                      color = if (isActive) accentColor else ncColors.cardBorder,
                       shape = cardShape,
                     )
                     .pointerInput(tab.id) {
@@ -319,7 +319,7 @@ fun TabSwitcherOverlay(
                     .clickable { onSelectTab(tab.id) }
                     .testTag("tab_card_${tab.id}"),
                 shape = cardShape,
-                color = voltColors.cardSurface,
+                color = ncColors.cardSurface,
               ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                   Box(
@@ -328,7 +328,7 @@ fun TabSwitcherOverlay(
                         .height(5.dp)
                         .background(
                           if (isActive || tab.isIncognito) accentColor
-                          else voltColors.cardElevatedSurface
+                          else ncColors.cardElevatedSurface
                         )
                   )
 
@@ -351,8 +351,8 @@ fun TabSwitcherOverlay(
                             Modifier.size(26.dp)
                               .clip(RoundedCornerShape(8.dp))
                               .background(
-                                if (tab.isIncognito) voltColors.incognitoAccent.copy(alpha = 0.2f)
-                                else voltColors.brandAccent.copy(alpha = 0.14f)
+                                if (tab.isIncognito) ncColors.incognitoAccent.copy(alpha = 0.2f)
+                                else ncColors.brandAccent.copy(alpha = 0.14f)
                               ),
                           contentAlignment = Alignment.Center,
                         ) {
@@ -361,8 +361,8 @@ fun TabSwitcherOverlay(
                               if (tab.isIncognito) Icons.Outlined.VisibilityOff else Icons.Default.Explore,
                             contentDescription = null,
                             tint =
-                              if (tab.isIncognito) voltColors.incognitoAccent
-                              else voltColors.brandAccent,
+                              if (tab.isIncognito) ncColors.incognitoAccent
+                              else ncColors.brandAccent,
                             modifier = Modifier.size(14.dp),
                           )
                         }
@@ -370,7 +370,7 @@ fun TabSwitcherOverlay(
                           text = if (tab.isIncognito) "PRIVATE" else extractHost(tab.url),
                           style = MaterialTheme.typography.labelSmall,
                           color =
-                            if (tab.isIncognito) voltColors.incognitoAccent
+                            if (tab.isIncognito) ncColors.incognitoAccent
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                           maxLines = 1,
                           overflow = TextOverflow.Ellipsis,
@@ -412,8 +412,8 @@ fun TabSwitcherOverlay(
                             imageVector = if (tab.isSecure) Icons.Default.Lock else Icons.Default.Warning,
                             contentDescription = null,
                             tint =
-                              if (tab.isSecure) voltColors.emeraldShield
-                              else voltColors.amberAccent,
+                              if (tab.isSecure) ncColors.emeraldShield
+                              else ncColors.amberAccent,
                             modifier = Modifier.size(12.dp),
                           )
                         }
@@ -433,7 +433,7 @@ fun TabSwitcherOverlay(
                         Text(
                           text = "${ms}ms",
                           style = MaterialTheme.typography.labelSmall,
-                          color = voltColors.brandAccent,
+                          color = ncColors.brandAccent,
                         )
                       }
                     }
@@ -446,8 +446,8 @@ fun TabSwitcherOverlay(
       }
 
       Surface(
-        color = voltColors.dockSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder.copy(alpha = 0.6f)),
+        color = ncColors.dockSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder.copy(alpha = 0.6f)),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
@@ -463,7 +463,7 @@ fun TabSwitcherOverlay(
             Icon(
               imageVector = Icons.Outlined.VisibilityOff,
               contentDescription = null,
-              tint = voltColors.incognitoAccent,
+              tint = ncColors.incognitoAccent,
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(stringResource(R.string.new_private_tab), color = MaterialTheme.colorScheme.onSurface)
@@ -475,8 +475,8 @@ fun TabSwitcherOverlay(
             modifier = Modifier.weight(1f).height(52.dp).testTag("new_tab_button"),
             colors =
               ButtonDefaults.buttonColors(
-                containerColor = voltColors.brandAccent,
-                contentColor = voltColors.onBrandAccent,
+                containerColor = ncColors.brandAccent,
+                contentColor = ncColors.onBrandAccent,
               ),
           ) {
             Icon(imageVector = Icons.Default.Add, contentDescription = null)

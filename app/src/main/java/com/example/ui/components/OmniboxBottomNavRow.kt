@@ -62,7 +62,7 @@ internal fun OmniboxDragHandle(
   onOpenTabs: () -> Unit,
   onDismissTrayAndFocus: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
   val latestOnSwipeRight by rememberUpdatedState(onSwipeRight)
   val latestOnOpenTabs by rememberUpdatedState(onOpenTabs)
@@ -120,7 +120,7 @@ internal fun OmniboxDragHandle(
           .height(3.5.dp)
           .clip(CircleShape)
           .background(
-            if (abs(tabSwipeDragX) >= 48f) voltColors.brandAccent else voltColors.cardBorder
+            if (abs(tabSwipeDragX) >= 48f) ncColors.brandAccent else ncColors.cardBorder
           )
     )
   }
@@ -134,7 +134,7 @@ internal fun OmniboxTabPeekBanner(
   previousTabTitle: String,
   nextTabTitle: String,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   AnimatedVisibility(visible = visible) {
     val isSwipingNext = tabSwipeDragX < 0f
     val peekTitle =
@@ -147,13 +147,13 @@ internal fun OmniboxTabPeekBanner(
     ) {
       Surface(
         shape = RoundedCornerShape(100.dp),
-        color = if (armed) voltColors.brandAccent.copy(alpha = 0.18f) else voltColors.cardSurface,
-        border = BorderStroke(1.dp, if (armed) voltColors.brandAccent else voltColors.cardBorder),
+        color = if (armed) ncColors.brandAccent.copy(alpha = 0.18f) else ncColors.cardSurface,
+        border = BorderStroke(1.dp, if (armed) ncColors.brandAccent else ncColors.cardBorder),
       ) {
         Text(
           text = if (isSwipingNext) "$peekTitle  →" else "←  $peekTitle",
           style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-          color = if (armed) voltColors.brandAccent else MaterialTheme.colorScheme.onSurface,
+          color = if (armed) ncColors.brandAccent else MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -176,7 +176,7 @@ internal fun OmniboxBottomNavRow(
   onOpenVpnSheet: () -> Unit,
   onOpenMenu: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val canGoForward = tab.canGoForward || (tab.isSpeedDial && tab.url.isNotBlank())
 
   Row(
@@ -219,7 +219,7 @@ internal fun OmniboxBottomNavRow(
       Icon(
         imageVector = Icons.Default.Home,
         contentDescription = stringResource(R.string.cd_home),
-        tint = if (tab.isSpeedDial) voltColors.brandAccent else MaterialTheme.colorScheme.onSurface,
+        tint = if (tab.isSpeedDial) ncColors.brandAccent else MaterialTheme.colorScheme.onSurface,
       )
     }
 
@@ -240,7 +240,7 @@ internal fun OmniboxBottomNavRow(
             .border(
               width = 1.8.dp,
               color =
-                if (tab.isIncognito) voltColors.incognitoAccent
+                if (tab.isIncognito) ncColors.incognitoAccent
                 else MaterialTheme.colorScheme.onSurface,
               shape = RoundedCornerShape(7.dp),
             ),
@@ -250,7 +250,7 @@ internal fun OmniboxBottomNavRow(
           text = if (tabCount > 99) "∞" else "$tabCount",
           style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
           color =
-            if (tab.isIncognito) voltColors.incognitoAccent
+            if (tab.isIncognito) ncColors.incognitoAccent
             else MaterialTheme.colorScheme.onSurface,
         )
       }
@@ -270,7 +270,7 @@ internal fun OmniboxBottomNavRow(
         Icon(
           imageVector = Icons.Default.Public,
           contentDescription = stringResource(R.string.cd_vpn_status),
-          tint = if (isVpnActive) voltColors.emeraldShield else MaterialTheme.colorScheme.onSurface,
+          tint = if (isVpnActive) ncColors.emeraldShield else MaterialTheme.colorScheme.onSurface,
         )
         if (isVpnActive) {
           Box(
@@ -279,7 +279,7 @@ internal fun OmniboxBottomNavRow(
                 .offset(x = 3.dp, y = (-2).dp)
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(voltColors.emeraldShield)
+                .background(ncColors.emeraldShield)
           )
         }
       }

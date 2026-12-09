@@ -129,7 +129,7 @@ fun MediaPlayerOverlay(
   onDismissGestureHint: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val activity = context as? Activity
   val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
@@ -378,7 +378,7 @@ fun MediaPlayerOverlay(
               Brush.radialGradient(
                 colors =
                   listOf(
-                    voltColors.brandAccent.copy(alpha = 0.24f),
+                    ncColors.brandAccent.copy(alpha = 0.24f),
                     Color(0xFF0D0D10),
                   )
               )
@@ -391,15 +391,15 @@ fun MediaPlayerOverlay(
         ) {
           Surface(
             shape = RoundedCornerShape(32.dp),
-            color = voltColors.brandAccent.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.35f)),
+            color = ncColors.brandAccent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, ncColors.brandAccent.copy(alpha = 0.35f)),
             modifier = Modifier.size(116.dp),
           ) {
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Default.GraphicEq,
                 contentDescription = null,
-                tint = voltColors.brandAccent,
+                tint = ncColors.brandAccent,
                 modifier = Modifier.size(56.dp),
               )
             }
@@ -418,7 +418,7 @@ fun MediaPlayerOverlay(
 
     if (state.isBuffering && !isInPipMode) {
       CircularProgressIndicator(
-        color = voltColors.brandAccent,
+        color = ncColors.brandAccent,
         modifier = Modifier.align(Alignment.Center),
       )
     }
@@ -428,7 +428,7 @@ fun MediaPlayerOverlay(
       Surface(
         shape = CircleShape,
         color = Color(0xCC121216),
-        border = BorderStroke(1.dp, voltColors.brandAccent),
+        border = BorderStroke(1.dp, ncColors.brandAccent),
         modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
       ) {
         Row(
@@ -436,7 +436,7 @@ fun MediaPlayerOverlay(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(Icons.Default.Speed, contentDescription = null, tint = voltColors.brandAccent, modifier = Modifier.size(16.dp))
+          Icon(Icons.Default.Speed, contentDescription = null, tint = ncColors.brandAccent, modifier = Modifier.size(16.dp))
           Text("2.0x Speed Boost", style = MaterialTheme.typography.labelMedium, color = Color.White)
         }
       }
@@ -460,7 +460,7 @@ fun MediaPlayerOverlay(
           Icon(
             imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
             contentDescription = null,
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
             modifier = Modifier.size(20.dp),
           )
           Text(burst, style = MaterialTheme.typography.titleSmall, color = Color.White)
@@ -475,7 +475,7 @@ fun MediaPlayerOverlay(
             icon = Icons.Default.BrightnessHigh,
             label = "Brightness $gestureBrightnessPercent%",
             fraction = gestureBrightnessPercent / 100f,
-            accent = voltColors.amberAccent,
+            accent = ncColors.amberAccent,
             modifier = Modifier.align(Alignment.Center),
           )
         }
@@ -484,7 +484,7 @@ fun MediaPlayerOverlay(
             icon = Icons.AutoMirrored.Filled.VolumeUp,
             label = "Volume $gestureVolumePercent%",
             fraction = gestureVolumePercent / 100f,
-            accent = voltColors.brandAccent,
+            accent = ncColors.brandAccent,
             modifier = Modifier.align(Alignment.Center),
           )
         }
@@ -494,7 +494,7 @@ fun MediaPlayerOverlay(
           Surface(
             shape = RoundedCornerShape(16.dp),
             color = Color(0xD9121216),
-            border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, ncColors.brandAccent.copy(alpha = 0.55f)),
             modifier = Modifier.align(Alignment.Center),
           ) {
             Column(
@@ -509,7 +509,7 @@ fun MediaPlayerOverlay(
               Text(
                 text = "$sign$absDelta",
                 style = MaterialTheme.typography.labelMedium,
-                color = voltColors.brandAccent,
+                color = ncColors.brandAccent,
               )
             }
           }
@@ -523,7 +523,7 @@ fun MediaPlayerOverlay(
         Surface(
           shape = CircleShape,
           color = Color(0xD9121216),
-          border = BorderStroke(1.dp, voltColors.amberAccent.copy(alpha = 0.7f)),
+          border = BorderStroke(1.dp, ncColors.amberAccent.copy(alpha = 0.7f)),
           modifier =
             Modifier.align(Alignment.TopCenter)
               .padding(top = 56.dp)
@@ -537,7 +537,7 @@ fun MediaPlayerOverlay(
             Icon(
               Icons.Default.Lock,
               contentDescription = null,
-              tint = voltColors.amberAccent,
+              tint = ncColors.amberAccent,
               modifier = Modifier.size(16.dp),
             )
             Text(
@@ -554,7 +554,7 @@ fun MediaPlayerOverlay(
         border =
           BorderStroke(
             1.dp,
-            if (showLockHintBadge) voltColors.amberAccent else Color.White.copy(alpha = 0.2f),
+            if (showLockHintBadge) ncColors.amberAccent else Color.White.copy(alpha = 0.2f),
           ),
         modifier =
           Modifier.align(Alignment.BottomStart)
@@ -575,7 +575,7 @@ fun MediaPlayerOverlay(
           Icon(
             Icons.Default.Lock,
             contentDescription = "Unlock player",
-            tint = voltColors.amberAccent,
+            tint = ncColors.amberAccent,
             modifier = Modifier.size(18.dp),
           )
           Text("Tap to Unlock", style = MaterialTheme.typography.labelMedium, color = Color.White)

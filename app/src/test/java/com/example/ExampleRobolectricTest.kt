@@ -480,7 +480,7 @@ class ExampleRobolectricTest {
     val sharedPrefsDir = File(context.dataDir, "shared_prefs").apply { mkdirs() }
     val prefsTrace = File(sharedPrefsDir, "ChromiumPrefs.xml").apply { writeText("<map/>") }
     val datastoreDir = File(context.filesDir, "datastore").apply { mkdirs() }
-    val datastoreFile = File(datastoreDir, "volt_browser_prefs.preferences_pb").apply { writeText("ds") }
+    val datastoreFile = File(datastoreDir, "netcruiser_browser_prefs.preferences_pb").apply { writeText("ds") }
 
     DeviceTraceCleaner.wipeFileSystemTraces(context)
 
@@ -669,10 +669,10 @@ class ExampleRobolectricTest {
     assertEquals("build.zip", guessedZipFromMime)
 
     val decodedBase64 =
-      com.example.media.MediaDownloader.parseDataUrl("data:text/plain;base64,SGVsbG8gVm9sdA==")
+      com.example.media.MediaDownloader.parseDataUrl("data:text/plain;base64,SGVsbG8gTmV0Q3J1aXNlcg==")
     assertNotNull(decodedBase64)
     assertEquals("text/plain", decodedBase64!!.mimeType)
-    assertEquals("Hello Volt", String(decodedBase64.bytes))
+    assertEquals("Hello NetCruiser", String(decodedBase64.bytes))
 
     val decodedCsv =
       com.example.media.MediaDownloader.parseDataUrl("data:text/csv;charset=utf-8,col1%2Ccol2%0A1%2C2")
@@ -844,12 +844,12 @@ class ExampleRobolectricTest {
     MediaSniffer.clearPlaybackContexts()
     val mediaUrl = "https://cdn.example.com/hls/master.m3u8?token=xyz"
     val refererUrl = "https://player.example.com/embed/99"
-    MediaSniffer.registerPlaybackContext(mediaUrl, refererUrl, "VoltUA/1.0")
+    MediaSniffer.registerPlaybackContext(mediaUrl, refererUrl, "NetCruiserUA/1.0")
     val ctx = MediaSniffer.getPlaybackContext(mediaUrl)
     assertNotNull(ctx)
     assertEquals(refererUrl, ctx!!.referer)
     assertEquals("https://player.example.com", ctx.origin)
-    assertEquals("VoltUA/1.0", ctx.userAgent)
+    assertEquals("NetCruiserUA/1.0", ctx.userAgent)
 
     MediaSniffer.clearPlaybackContexts()
     assertNull(MediaSniffer.getPlaybackContext(mediaUrl))

@@ -42,7 +42,7 @@ internal fun DirectUrlAndLocalMediaTab(
   onOpenExternalDirectUrl: (String) -> Unit,
   onOpenDeviceMedia: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val trimmed = directUrlInput.trim()
   val isHttpUrl = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
   val isDataUrl = trimmed.startsWith("data:", ignoreCase = true)
@@ -77,8 +77,8 @@ internal fun DirectUrlAndLocalMediaTab(
           modifier = Modifier.weight(1f).height(46.dp),
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = voltColors.brandAccent,
-              contentColor = voltColors.onBrandAccent,
+              containerColor = ncColors.brandAccent,
+              contentColor = ncColors.onBrandAccent,
             ),
         ) {
           Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -149,8 +149,8 @@ internal fun DirectUrlAndLocalMediaTab(
         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("open_device_media_button"),
         colors =
           ButtonDefaults.buttonColors(
-            containerColor = voltColors.brandAccent,
-            contentColor = voltColors.onBrandAccent,
+            containerColor = ncColors.brandAccent,
+            contentColor = ncColors.onBrandAccent,
           ),
       ) {
         Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))

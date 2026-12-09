@@ -88,16 +88,16 @@ internal fun VpnProxySectionCard(
   onSelectCountryFilter: (String) -> Unit,
   runWithPublicProxyWarning: (() -> Unit) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   Surface(
     shape = RoundedCornerShape(20.dp),
-    color = voltColors.cardSurface,
+    color = ncColors.cardSurface,
     border =
       BorderStroke(
         1.dp,
-        if (state.isAutoProxyActive) voltColors.emeraldShield.copy(alpha = 0.65f)
-        else voltColors.cardBorder,
+        if (state.isAutoProxyActive) ncColors.emeraldShield.copy(alpha = 0.65f)
+        else ncColors.cardBorder,
       ),
   ) {
     Column(
@@ -114,15 +114,15 @@ internal fun VpnProxySectionCard(
             Modifier.size(38.dp)
               .clip(RoundedCornerShape(12.dp))
               .background(
-                if (state.isAutoProxyActive) voltColors.emeraldShield.copy(alpha = 0.18f)
-                else voltColors.brandAccent.copy(alpha = 0.14f)
+                if (state.isAutoProxyActive) ncColors.emeraldShield.copy(alpha = 0.18f)
+                else ncColors.brandAccent.copy(alpha = 0.14f)
               ),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.Default.Public,
             contentDescription = null,
-            tint = if (state.isAutoProxyActive) voltColors.emeraldShield else voltColors.brandAccent,
+            tint = if (state.isAutoProxyActive) ncColors.emeraldShield else ncColors.brandAccent,
             modifier = Modifier.size(20.dp),
           )
         }
@@ -147,7 +147,7 @@ internal fun VpnProxySectionCard(
               },
             style = MaterialTheme.typography.labelSmall,
             color =
-              if (state.isAutoProxyActive) voltColors.emeraldShield
+              if (state.isAutoProxyActive) ncColors.emeraldShield
               else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -188,7 +188,7 @@ internal fun VpnProxySectionCard(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.7f))
+          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.7f))
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -237,7 +237,7 @@ internal fun VpnProxySectionCard(
                   FilterChipPill(
                     label = proto,
                     selected = customProxyProtocol == proto,
-                    accentColor = voltColors.brandAccent,
+                    accentColor = ncColors.brandAccent,
                     onClick = { onCustomProxyProtocolChange(proto) },
                   )
                 }
@@ -254,7 +254,7 @@ internal fun VpnProxySectionCard(
             }
           }
 
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.5f))
+          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.5f))
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -276,7 +276,7 @@ internal fun VpnProxySectionCard(
                   },
                 style = MaterialTheme.typography.labelSmall,
                 color =
-                  if (settings.publicScrapedProxiesEnabled) voltColors.amberAccent
+                  if (settings.publicScrapedProxiesEnabled) ncColors.amberAccent
                   else MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
@@ -310,15 +310,15 @@ internal fun VpnProxySectionCard(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("auto_connect_relay_button"),
                 colors =
                   ButtonDefaults.buttonColors(
-                    containerColor = voltColors.brandAccent,
-                    contentColor = voltColors.onBrandAccent,
+                    containerColor = ncColors.brandAccent,
+                    contentColor = ncColors.onBrandAccent,
                   ),
               ) {
                 if (state.isFetchingRelays || state.isConnectingRelay) {
                   CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = voltColors.onBrandAccent,
+                    color = ncColors.onBrandAccent,
                   )
                 } else {
                   Icon(
@@ -341,7 +341,7 @@ internal fun VpnProxySectionCard(
                 Icon(
                   imageVector = Icons.Default.Refresh,
                   contentDescription = "Refresh free proxies",
-                  tint = voltColors.brandAccent,
+                  tint = ncColors.brandAccent,
                 )
               }
             }
@@ -354,7 +354,7 @@ internal fun VpnProxySectionCard(
                 FilterChipPill(
                   label = filter.label,
                   selected = state.selectedProtocolFilter == filter,
-                  accentColor = voltColors.brandAccent,
+                  accentColor = ncColors.brandAccent,
                   onClick = { onSelectProtocolFilter(filter) },
                 )
               }
@@ -362,14 +362,14 @@ internal fun VpnProxySectionCard(
                 FilterChipPill(
                   label = "All",
                   selected = state.selectedCountryFilter == "ALL",
-                  accentColor = voltColors.emeraldShield,
+                  accentColor = ncColors.emeraldShield,
                   onClick = { onSelectCountryFilter("ALL") },
                 )
                 availableCountries.forEach { code ->
                   FilterChipPill(
                     label = code,
                     selected = state.selectedCountryFilter == code,
-                    accentColor = voltColors.emeraldShield,
+                    accentColor = ncColors.emeraldShield,
                     onClick = { onSelectCountryFilter(code) },
                   )
                 }
@@ -389,7 +389,7 @@ internal fun VpnProxySectionCard(
                 Icon(
                   imageVector = Icons.Default.Autorenew,
                   contentDescription = null,
-                  tint = voltColors.brandAccent,
+                  tint = ncColors.brandAccent,
                   modifier = Modifier.size(16.dp),
                 )
                 Text(
@@ -437,17 +437,17 @@ internal fun LazyListScope.proxyRelayItems(
   runWithPublicProxyWarning: (() -> Unit) -> Unit,
 ) {
   items(relays, key = { it.id }) { relay ->
-    val voltColors = LocalNetCruiserColors.current
+    val ncColors = LocalNetCruiserColors.current
     val isConnected = state.activeRelay?.id == relay.id
     Surface(
       shape = RoundedCornerShape(16.dp),
       color =
-        if (isConnected) voltColors.emeraldShield.copy(alpha = 0.14f)
-        else voltColors.cardSurface,
+        if (isConnected) ncColors.emeraldShield.copy(alpha = 0.14f)
+        else ncColors.cardSurface,
       border =
         BorderStroke(
           1.dp,
-          if (isConnected) voltColors.emeraldShield else voltColors.cardBorder,
+          if (isConnected) ncColors.emeraldShield else ncColors.cardBorder,
         ),
       modifier =
         Modifier.fillMaxWidth()
@@ -471,7 +471,7 @@ internal fun LazyListScope.proxyRelayItems(
           imageVector = Icons.Default.Language,
           contentDescription = null,
           tint =
-            if (relay.isReachable == true) voltColors.emeraldShield
+            if (relay.isReachable == true) ncColors.emeraldShield
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -500,7 +500,7 @@ internal fun LazyListScope.proxyRelayItems(
           style = MaterialTheme.typography.labelMedium,
           color =
             when {
-              isConnected || relay.isReachable == true -> voltColors.emeraldShield
+              isConnected || relay.isReachable == true -> ncColors.emeraldShield
               else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             },
         )
@@ -516,14 +516,14 @@ internal fun FilterChipPill(
   accentColor: Color,
   onClick: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(100.dp),
-    color = if (selected) accentColor.copy(alpha = 0.18f) else voltColors.cardElevatedSurface,
+    color = if (selected) accentColor.copy(alpha = 0.18f) else ncColors.cardElevatedSurface,
     border =
       BorderStroke(
         width = 1.dp,
-        color = if (selected) accentColor else voltColors.cardBorder,
+        color = if (selected) accentColor else ncColors.cardBorder,
       ),
     modifier =
       Modifier.heightIn(min = 48.dp)

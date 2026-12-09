@@ -74,7 +74,7 @@ internal fun PlayerTopHudBar(
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Row(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -129,7 +129,7 @@ internal fun PlayerTopHudBar(
             if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff
             else Icons.AutoMirrored.Filled.VolumeUp,
           contentDescription = if (state.isMuted) "Unmute" else "Mute",
-          tint = if (state.isMuted) voltColors.amberAccent else Color.White,
+          tint = if (state.isMuted) ncColors.amberAccent else Color.White,
         )
       }
       IconButton(
@@ -139,7 +139,7 @@ internal fun PlayerTopHudBar(
         Icon(
           imageVector = if (state.isLooping) Icons.Default.RepeatOne else Icons.Default.Repeat,
           contentDescription = "Toggle loop",
-          tint = if (state.isLooping) voltColors.brandAccent else Color.White,
+          tint = if (state.isLooping) ncColors.brandAccent else Color.White,
         )
       }
       IconButton(
@@ -172,7 +172,7 @@ internal fun PlayerTopHudBar(
           Icon(
             imageVector = Icons.Default.PictureInPictureAlt,
             contentDescription = stringResource(R.string.cd_pip),
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
           )
         }
       }
@@ -202,7 +202,7 @@ internal fun PlayerCenterTransport(
   onTogglePlayPause: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Row(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -237,7 +237,7 @@ internal fun PlayerCenterTransport(
 
     Surface(
       shape = CircleShape,
-      color = voltColors.brandAccent,
+      color = ncColors.brandAccent,
       modifier =
         Modifier.size(70.dp)
           .clip(CircleShape)
@@ -248,7 +248,7 @@ internal fun PlayerCenterTransport(
         Icon(
           imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
           contentDescription = stringResource(R.string.cd_play_pause),
-          tint = voltColors.onBrandAccent,
+          tint = ncColors.onBrandAccent,
           modifier = Modifier.size(38.dp),
         )
       }
@@ -295,7 +295,7 @@ internal fun PlayerBottomScrubber(
   onShowGestureHint: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Column(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -358,8 +358,8 @@ internal fun PlayerBottomScrubber(
         valueRange = 0f..duration.toFloat(),
         colors =
           SliderDefaults.colors(
-            thumbColor = voltColors.brandAccent,
-            activeTrackColor = voltColors.brandAccent,
+            thumbColor = ncColors.brandAccent,
+            activeTrackColor = ncColors.brandAccent,
             inactiveTrackColor = Color.Transparent,
           ),
       )
@@ -386,7 +386,7 @@ internal fun PlayerBottomScrubber(
             Text(
               text = "A-B ${formatDurationMs(start)}-$endLabel",
               style = MaterialTheme.typography.labelSmall,
-              color = voltColors.brandAccent,
+              color = ncColors.brandAccent,
             )
           }
           state.sleepTimerRemainingMs?.let { rem ->
@@ -397,13 +397,13 @@ internal fun PlayerBottomScrubber(
               Icon(
                 imageVector = Icons.Default.Bedtime,
                 contentDescription = null,
-                tint = voltColors.amberAccent,
+                tint = ncColors.amberAccent,
                 modifier = Modifier.size(12.dp),
               )
               Text(
                 text = formatDurationMs(rem),
                 style = MaterialTheme.typography.labelSmall,
-                color = voltColors.amberAccent,
+                color = ncColors.amberAccent,
               )
             }
           }
@@ -486,7 +486,7 @@ internal fun PlayerBottomScrubber(
           Icon(
             imageVector = Icons.Default.ScreenRotation,
             contentDescription = "Toggle landscape rotation",
-            tint = if (state.isLandscapeLocked) voltColors.brandAccent else Color.White,
+            tint = if (state.isLandscapeLocked) ncColors.brandAccent else Color.White,
             modifier = Modifier.size(19.dp),
           )
         }
@@ -503,10 +503,10 @@ private fun HudPillButton(
   modifier: Modifier = Modifier,
   icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
-    color = if (highlighted) voltColors.brandAccent else Color.White.copy(alpha = 0.14f),
+    color = if (highlighted) ncColors.brandAccent else Color.White.copy(alpha = 0.14f),
     modifier =
       modifier
         .widthIn(min = 48.dp)
@@ -515,7 +515,7 @@ private fun HudPillButton(
         .clip(RoundedCornerShape(10.dp))
         .clickable(onClick = onClick),
   ) {
-    val contentColor = if (highlighted) voltColors.onBrandAccent else Color.White
+    val contentColor = if (highlighted) ncColors.onBrandAccent else Color.White
     Row(
       modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -548,7 +548,7 @@ fun MiniMediaPlayerBar(
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   Surface(
     modifier =
@@ -559,8 +559,8 @@ fun MiniMediaPlayerBar(
         .clickable(onClick = onExpand)
         .testTag("mini_media_player_bar"),
     shape = RoundedCornerShape(18.dp),
-    color = voltColors.cardSurface,
-    border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.45f)),
+    color = ncColors.cardSurface,
+    border = BorderStroke(1.dp, ncColors.brandAccent.copy(alpha = 0.45f)),
     tonalElevation = 8.dp,
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -573,13 +573,13 @@ fun MiniMediaPlayerBar(
           modifier =
             Modifier.size(38.dp)
               .clip(RoundedCornerShape(12.dp))
-              .background(voltColors.brandAccent.copy(alpha = 0.16f)),
+              .background(ncColors.brandAccent.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.Default.GraphicEq,
             contentDescription = null,
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
             modifier = Modifier.size(20.dp),
           )
         }
@@ -610,7 +610,7 @@ fun MiniMediaPlayerBar(
           Icon(
             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
             contentDescription = stringResource(R.string.cd_play_pause),
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
           )
         }
 
@@ -647,7 +647,7 @@ fun MiniMediaPlayerBar(
       ) {
         Box(
           modifier =
-            Modifier.fillMaxWidth(progress).height(2.5.dp).background(voltColors.brandAccent)
+            Modifier.fillMaxWidth(progress).height(2.5.dp).background(ncColors.brandAccent)
         )
       }
     }

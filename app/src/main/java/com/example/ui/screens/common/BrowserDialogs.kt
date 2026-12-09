@@ -56,12 +56,12 @@ fun TelemetryCard(
   tint: Color,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(16.dp),
-    color = voltColors.cardSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder),
+    color = ncColors.cardSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder),
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -95,13 +95,13 @@ fun SettingToggleRow(
   enabled: Boolean = true,
   switchTag: String? = null,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Row(
     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Icon(imageVector = icon, contentDescription = null, tint = voltColors.brandAccent)
+    Icon(imageVector = icon, contentDescription = null, tint = ncColors.brandAccent)
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,

@@ -73,7 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
             ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
-                "volt_browser.db",
+                "netcruiser_browser.db",
               )
               .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
               .fallbackToDestructiveMigration(true)

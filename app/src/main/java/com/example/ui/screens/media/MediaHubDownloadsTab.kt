@@ -85,7 +85,7 @@ internal fun MediaHubDownloadsTab(
   onShareDownload: (DownloadItemEntity) -> Unit,
   onDeleteDownload: (DownloadItemEntity) -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   LazyColumn(
     contentPadding = PaddingValues(16.dp),
@@ -116,8 +116,8 @@ internal fun MediaHubDownloadsTab(
 
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = voltColors.cardSurface,
-          border = BorderStroke(1.dp, voltColors.cardBorder),
+          color = ncColors.cardSurface,
+          border = BorderStroke(1.dp, ncColors.cardBorder),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -131,13 +131,13 @@ internal fun MediaHubDownloadsTab(
                 modifier =
                   Modifier.size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(voltColors.brandAccent.copy(alpha = 0.14f)),
+                    .background(ncColors.brandAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector = iconForDownloadFile(dl.fileName, dl.mimeType),
                   contentDescription = null,
-                  tint = voltColors.brandAccent,
+                  tint = ncColors.brandAccent,
                   modifier = Modifier.size(18.dp),
                 )
               }
@@ -183,7 +183,7 @@ internal fun MediaHubDownloadsTab(
                   color =
                     when (status) {
                       DownloadStatus.FAILED -> MaterialTheme.colorScheme.error
-                      DownloadStatus.COMPLETED -> voltColors.emeraldShield
+                      DownloadStatus.COMPLETED -> ncColors.emeraldShield
                       else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
@@ -282,12 +282,12 @@ internal fun MediaHubDownloadsTab(
                     (dl.downloadedBytes.toFloat() / dl.totalBytes.toFloat()).coerceIn(0f, 1f)
                   },
                   modifier = Modifier.fillMaxWidth().height(4.dp),
-                  color = voltColors.brandAccent,
+                  color = ncColors.brandAccent,
                 )
               } else {
                 LinearProgressIndicator(
                   modifier = Modifier.fillMaxWidth().height(4.dp),
-                  color = voltColors.brandAccent,
+                  color = ncColors.brandAccent,
                 )
               }
             }
@@ -299,8 +299,8 @@ internal fun MediaHubDownloadsTab(
                   shape = RoundedCornerShape(12.dp),
                   colors =
                     ButtonDefaults.buttonColors(
-                      containerColor = voltColors.brandAccent,
-                      contentColor = voltColors.onBrandAccent,
+                      containerColor = ncColors.brandAccent,
+                      contentColor = ncColors.onBrandAccent,
                     ),
                   modifier = Modifier.fillMaxWidth().testTag("download_play_button"),
                 ) {
@@ -319,8 +319,8 @@ internal fun MediaHubDownloadsTab(
                   shape = RoundedCornerShape(12.dp),
                   colors =
                     ButtonDefaults.buttonColors(
-                      containerColor = voltColors.brandAccent,
-                      contentColor = voltColors.onBrandAccent,
+                      containerColor = ncColors.brandAccent,
+                      contentColor = ncColors.onBrandAccent,
                     ),
                   modifier = Modifier.fillMaxWidth().testTag("download_open_button"),
                 ) {
@@ -358,7 +358,7 @@ internal fun MediaHubDownloadsTab(
                   Icon(
                     imageVector = Icons.Default.Refresh,
                     contentDescription = null,
-                    tint = voltColors.amberAccent,
+                    tint = ncColors.amberAccent,
                     modifier = Modifier.size(16.dp),
                   )
                   Spacer(modifier = Modifier.width(6.dp))
@@ -381,11 +381,11 @@ private fun DeviceStoragePermissionCard(
   hasNotificationPermission: Boolean,
   onRequestNotifications: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(16.dp),
-    color = voltColors.cardSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder),
+    color = ncColors.cardSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -398,7 +398,7 @@ private fun DeviceStoragePermissionCard(
         Icon(
           imageVector = Icons.Default.Storage,
           contentDescription = null,
-          tint = voltColors.emeraldShield,
+          tint = ncColors.emeraldShield,
           modifier = Modifier.size(20.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -434,7 +434,7 @@ private fun DeviceStoragePermissionCard(
             imageVector = Icons.Default.NotificationsActive,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = voltColors.amberAccent,
+            tint = ncColors.amberAccent,
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text("Allow Download Notifications")

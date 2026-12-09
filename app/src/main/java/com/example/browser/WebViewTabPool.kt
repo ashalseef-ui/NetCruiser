@@ -485,7 +485,7 @@ class WebViewTabPool(
 
   companion object {
     const val MAX_LIVE_WEBVIEWS = 5
-    const val PRIVATE_PROFILE_NAME = "volt_private"
+    const val PRIVATE_PROFILE_NAME = "netcruiser_private"
     const val MAX_SAVED_STATE_BYTES = 256 * 1024
     const val MAX_BLOB_DOWNLOAD_BYTES = 25 * 1024 * 1024
 

@@ -37,7 +37,7 @@ class WireGuardManager(private val context: Context) {
   private val _tunnelUpFlow = MutableStateFlow(false)
   val tunnelUpFlow: StateFlow<Boolean> = _tunnelUpFlow.asStateFlow()
 
-  private val voltTunnel =
+  private val ncTunnel =
     object : Tunnel {
       override fun getName(): String = TUNNEL_NAME
 
@@ -147,7 +147,7 @@ class WireGuardManager(private val context: Context) {
             .orEmpty()
             .ifBlank { parseEndpointFromConf(rawConf) }
 
-        val newState = backend.setState(voltTunnel, Tunnel.State.UP, parsed)
+        val newState = backend.setState(ncTunnel, Tunnel.State.UP, parsed)
         val active = newState == Tunnel.State.UP
         _tunnelUpFlow.value = active
         if (!active) error("WireGuard tunnel did not reach UP state")
@@ -162,8 +162,8 @@ class WireGuardManager(private val context: Context) {
   suspend fun disconnect() {
     withContext(Dispatchers.IO) {
       runCatching {
-        if (backend.getState(voltTunnel) == Tunnel.State.UP) {
-          backend.setState(voltTunnel, Tunnel.State.DOWN, null)
+        if (backend.getState(ncTunnel) == Tunnel.State.UP) {
+          backend.setState(ncTunnel, Tunnel.State.DOWN, null)
         }
       }
       _tunnelUpFlow.value = false
@@ -173,17 +173,17 @@ class WireGuardManager(private val context: Context) {
   suspend fun readStatistics(): Pair<Long, Long> =
     withContext(Dispatchers.IO) {
       runCatching {
-        if (backend.getState(voltTunnel) != Tunnel.State.UP) return@runCatching 0L to 0L
-        val stats = backend.getStatistics(voltTunnel)
+        if (backend.getState(ncTunnel) != Tunnel.State.UP) return@runCatching 0L to 0L
+        val stats = backend.getStatistics(ncTunnel)
         stats.totalRx() to stats.totalTx()
       }.getOrDefault(0L to 0L)
     }
 
   fun isTunnelActiveNow(): Boolean =
-    runCatching { backend.getState(voltTunnel) == Tunnel.State.UP }.getOrDefault(false)
+    runCatching { backend.getState(ncTunnel) == Tunnel.State.UP }.getOrDefault(false)
 
   companion object {
-    private const val TUNNEL_NAME = "volt_wg"
+    private const val TUNNEL_NAME = "netcruiser_wg"
     private const val WARP_REG_URL = "https://api.cloudflareclient.com/v0a2158/reg"
     const val DEFAULT_WARP_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
     const val DEFAULT_WARP_ENDPOINT = "engage.cloudflareclient.com:2408"

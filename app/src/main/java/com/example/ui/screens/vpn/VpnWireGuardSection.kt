@@ -80,16 +80,16 @@ internal fun VpnWireGuardSectionCard(
   onResetKillSwitch: () -> Unit,
 ) {
   val context = LocalContext.current
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   Surface(
     shape = RoundedCornerShape(20.dp),
-    color = voltColors.cardSurface,
+    color = ncColors.cardSurface,
     border =
       BorderStroke(
         1.dp,
-        if (state.isWireGuardActive) voltColors.emeraldShield.copy(alpha = 0.65f)
-        else voltColors.cardBorder,
+        if (state.isWireGuardActive) ncColors.emeraldShield.copy(alpha = 0.65f)
+        else ncColors.cardBorder,
       ),
   ) {
     Column(
@@ -106,15 +106,15 @@ internal fun VpnWireGuardSectionCard(
             Modifier.size(38.dp)
               .clip(RoundedCornerShape(12.dp))
               .background(
-                if (state.isWireGuardActive) voltColors.emeraldShield.copy(alpha = 0.18f)
-                else voltColors.brandAccent.copy(alpha = 0.14f)
+                if (state.isWireGuardActive) ncColors.emeraldShield.copy(alpha = 0.18f)
+                else ncColors.brandAccent.copy(alpha = 0.14f)
               ),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.Default.Shield,
             contentDescription = null,
-            tint = if (state.isWireGuardActive) voltColors.emeraldShield else voltColors.brandAccent,
+            tint = if (state.isWireGuardActive) ncColors.emeraldShield else ncColors.brandAccent,
             modifier = Modifier.size(20.dp),
           )
         }
@@ -142,7 +142,7 @@ internal fun VpnWireGuardSectionCard(
             color =
               when {
                 state.isKillSwitchTripped -> MaterialTheme.colorScheme.error
-                state.isWireGuardActive -> voltColors.emeraldShield
+                state.isWireGuardActive -> ncColors.emeraldShield
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
               },
             maxLines = 1,
@@ -186,13 +186,13 @@ internal fun VpnWireGuardSectionCard(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          HorizontalDivider(color = voltColors.cardBorder.copy(alpha = 0.7f))
+          HorizontalDivider(color = ncColors.cardBorder.copy(alpha = 0.7f))
 
           if (state.warpConfigDecryptFailed || state.customWgConfigDecryptFailed) {
             Surface(
               shape = RoundedCornerShape(14.dp),
-              color = voltColors.amberAccent.copy(alpha = 0.14f),
-              border = BorderStroke(1.dp, voltColors.amberAccent.copy(alpha = 0.55f)),
+              color = ncColors.amberAccent.copy(alpha = 0.14f),
+              border = BorderStroke(1.dp, ncColors.amberAccent.copy(alpha = 0.55f)),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -202,7 +202,7 @@ internal fun VpnWireGuardSectionCard(
                 Icon(
                   imageVector = Icons.Default.Warning,
                   contentDescription = null,
-                  tint = voltColors.amberAccent,
+                  tint = ncColors.amberAccent,
                   modifier = Modifier.size(18.dp),
                 )
                 Text(
@@ -256,8 +256,8 @@ internal fun VpnWireGuardSectionCard(
               modifier = Modifier.weight(1f).height(46.dp).testTag("connect_warp_button"),
               colors =
                 ButtonDefaults.buttonColors(
-                  containerColor = voltColors.brandAccent,
-                  contentColor = voltColors.onBrandAccent,
+                  containerColor = ncColors.brandAccent,
+                  contentColor = ncColors.onBrandAccent,
                 ),
               contentPadding = PaddingValues(horizontal = 10.dp),
             ) {
@@ -265,7 +265,7 @@ internal fun VpnWireGuardSectionCard(
                 CircularProgressIndicator(
                   modifier = Modifier.size(16.dp),
                   strokeWidth = 2.dp,
-                  color = voltColors.onBrandAccent,
+                  color = ncColors.onBrandAccent,
                 )
               } else {
                 Icon(imageVector = Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))

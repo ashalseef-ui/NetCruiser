@@ -276,8 +276,8 @@ class MediaDownloadWorker(
   }
 
   companion object {
-    const val WORK_TAG = "volt_media_downloads"
-    private const val CHANNEL_ID = "volt_downloads_progress"
+    const val WORK_TAG = "netcruiser_media_downloads"
+    private const val CHANNEL_ID = "netcruiser_downloads_progress"
     private const val NOTIFICATION_BASE_ID = 6000
     private const val MAX_AUTO_RETRY_ATTEMPTS = 4
 
@@ -293,7 +293,7 @@ class MediaDownloadWorker(
 
     val userCancelledIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
-    fun uniqueWorkName(downloadId: Long): String = "volt_download_$downloadId"
+    fun uniqueWorkName(downloadId: Long): String = "netcruiser_download_$downloadId"
 
     fun buildWorkRequest(
       downloadId: Long,

@@ -183,20 +183,20 @@ internal fun BrowserMenuQuickGrid(
     }
 
     if (canActOnPage) {
-      val voltColors = LocalNetCruiserColors.current
+      val ncColors = LocalNetCruiserColors.current
       val isHighlighted = activeTab.hasLoginForm
       val pillShape = RoundedCornerShape(14.dp)
       Surface(
         shape = pillShape,
         color =
-          if (isHighlighted) voltColors.brandAccent.copy(alpha = 0.14f)
-          else voltColors.cardSurface,
+          if (isHighlighted) ncColors.brandAccent.copy(alpha = 0.14f)
+          else ncColors.cardSurface,
         border =
           BorderStroke(
             width = 1.dp,
             color =
-              if (isHighlighted) voltColors.brandAccent.copy(alpha = 0.55f)
-              else voltColors.cardBorder,
+              if (isHighlighted) ncColors.brandAccent.copy(alpha = 0.55f)
+              else ncColors.cardBorder,
           ),
         modifier =
           Modifier.fillMaxWidth()
@@ -216,14 +216,14 @@ internal fun BrowserMenuQuickGrid(
           Icon(
             imageVector = Icons.Default.Password,
             contentDescription = "Fill login",
-            tint = if (isHighlighted) voltColors.brandAccent else MaterialTheme.colorScheme.onSurface,
+            tint = if (isHighlighted) ncColors.brandAccent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(18.dp),
           )
           Text(
             text = "Fill login",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color =
-              if (isHighlighted) voltColors.brandAccent else MaterialTheme.colorScheme.onSurface,
+              if (isHighlighted) ncColors.brandAccent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
           )
           Text(
@@ -247,19 +247,19 @@ private fun CommandGridTile(
   isActive: Boolean = false,
   isDestructive: Boolean = false,
 ) {
-  val voltColors = LocalNetCruiserColors.current
-  val activeTint = if (isDestructive) MaterialTheme.colorScheme.error else voltColors.brandAccent
+  val ncColors = LocalNetCruiserColors.current
+  val activeTint = if (isDestructive) MaterialTheme.colorScheme.error else ncColors.brandAccent
   val containerColor =
     when {
       isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
       isActive -> activeTint.copy(alpha = 0.15f)
-      else -> voltColors.cardSurface
+      else -> ncColors.cardSurface
     }
   val borderColor =
     when {
       isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
       isActive -> activeTint.copy(alpha = 0.55f)
-      else -> voltColors.cardBorder
+      else -> ncColors.cardBorder
     }
 
   Surface(

@@ -88,16 +88,16 @@ internal fun RowScope.OmniboxAddressCapsule(
   onHardReload: () -> Unit,
   onOpenSecuritySheet: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   val capsuleShape = RoundedCornerShape(18.dp)
-  val engineAccent = searchEngine.badgeAccentColor(voltColors.isLightTheme)
+  val engineAccent = searchEngine.badgeAccentColor(ncColors.isLightTheme)
   val capsuleBorderColor =
     when {
-      isFocused -> voltColors.brandAccent.copy(alpha = 0.85f)
+      isFocused -> ncColors.brandAccent.copy(alpha = 0.85f)
       isEngineTrayOpen -> engineAccent
-      tab.isIncognito -> voltColors.incognitoAccent.copy(alpha = 0.55f)
-      else -> voltColors.cardBorder
+      tab.isIncognito -> ncColors.incognitoAccent.copy(alpha = 0.55f)
+      else -> ncColors.cardBorder
     }
 
   Row(
@@ -105,7 +105,7 @@ internal fun RowScope.OmniboxAddressCapsule(
       Modifier.weight(1f)
         .heightIn(min = 48.dp)
         .clip(capsuleShape)
-        .background(voltColors.omniboxSurface)
+        .background(ncColors.omniboxSurface)
         .border(
           width = if (isFocused || isEngineTrayOpen) 1.5.dp else 1.dp,
           color = capsuleBorderColor,
@@ -120,9 +120,9 @@ internal fun RowScope.OmniboxAddressCapsule(
     val adShieldActive = adBlockerEnabled && !tab.isAdBlockPausedForSite
     val badgeTint =
       when {
-        isInsecureHttp -> voltColors.amberAccent
-        tab.isIncognito -> voltColors.incognitoAccent
-        adShieldActive -> voltColors.emeraldShield
+        isInsecureHttp -> ncColors.amberAccent
+        tab.isIncognito -> ncColors.incognitoAccent
+        adShieldActive -> ncColors.emeraldShield
         else -> MaterialTheme.colorScheme.onSurfaceVariant
       }
     Row(
@@ -180,7 +180,7 @@ internal fun RowScope.OmniboxAddressCapsule(
         },
         label = "omnibox_engine_badge",
       ) { targetEngine ->
-        val badgeColor = targetEngine.badgeAccentColor(voltColors.isLightTheme)
+        val badgeColor = targetEngine.badgeAccentColor(ncColors.isLightTheme)
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -231,7 +231,7 @@ internal fun RowScope.OmniboxAddressCapsule(
         },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(voltColors.brandAccent),
+        cursorBrush = SolidColor(ncColors.brandAccent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions =
           KeyboardActions(
@@ -274,7 +274,7 @@ internal fun RowScope.OmniboxAddressCapsule(
         Icon(
           imageVector = Icons.AutoMirrored.Filled.ArrowForward,
           contentDescription = stringResource(R.string.cd_omnibox_go),
-          tint = voltColors.brandAccent,
+          tint = ncColors.brandAccent,
           modifier = Modifier.size(18.dp),
         )
       }
@@ -312,12 +312,12 @@ internal fun MediaStudioTriggerPill(
   detectedMediaCount: Int,
   onOpenMediaHub: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val hasSniffedMedia = detectedMediaCount > 0
   Surface(
     shape = RoundedCornerShape(16.dp),
-    color = if (hasSniffedMedia) voltColors.brandAccent else voltColors.cardSurface,
-    border = if (hasSniffedMedia) null else BorderStroke(1.dp, voltColors.cardBorder),
+    color = if (hasSniffedMedia) ncColors.brandAccent else ncColors.cardSurface,
+    border = if (hasSniffedMedia) null else BorderStroke(1.dp, ncColors.cardBorder),
     modifier =
       Modifier.minimumInteractiveComponentSize()
         .heightIn(min = 48.dp)
@@ -333,14 +333,14 @@ internal fun MediaStudioTriggerPill(
       Icon(
         imageVector = Icons.Default.PlayArrow,
         contentDescription = stringResource(R.string.cd_media_detected),
-        tint = if (hasSniffedMedia) voltColors.onBrandAccent else MaterialTheme.colorScheme.onSurface,
+        tint = if (hasSniffedMedia) ncColors.onBrandAccent else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(19.dp),
       )
       if (hasSniffedMedia) {
         Text(
           text = "$detectedMediaCount",
           style = MaterialTheme.typography.labelLarge,
-          color = voltColors.onBrandAccent,
+          color = ncColors.onBrandAccent,
         )
       }
     }

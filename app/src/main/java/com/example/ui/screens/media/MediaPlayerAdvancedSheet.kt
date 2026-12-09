@@ -75,7 +75,7 @@ internal fun PlayerAdvancedControlSheet(
   onSelectQueueIndex: (Int) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   Box(
     modifier =
@@ -87,7 +87,7 @@ internal fun PlayerAdvancedControlSheet(
     Surface(
       shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
       color = Color(0xFF14151B),
-      border = BorderStroke(1.dp, voltColors.cardBorder),
+      border = BorderStroke(1.dp, ncColors.cardBorder),
       modifier =
         Modifier.widthIn(max = 640.dp)
           .fillMaxWidth()
@@ -148,8 +148,8 @@ internal fun PlayerAdvancedControlSheet(
             modifier = Modifier.weight(1f),
             colors =
               SliderDefaults.colors(
-                thumbColor = voltColors.brandAccent,
-                activeTrackColor = voltColors.brandAccent,
+                thumbColor = ncColors.brandAccent,
+                activeTrackColor = ncColors.brandAccent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.2f),
               ),
           )
@@ -211,7 +211,7 @@ internal fun PlayerAdvancedControlSheet(
             Text(
               text = "Stops in ${formatDurationMs(rem)}",
               style = MaterialTheme.typography.labelMedium,
-              color = voltColors.amberAccent,
+              color = ncColors.amberAccent,
               modifier = Modifier.align(Alignment.CenterVertically).padding(start = 6.dp),
             )
           }
@@ -282,14 +282,14 @@ internal fun PlayerAdvancedControlSheet(
         OutlinedButton(
           onClick = onPickExternalSubtitle,
           shape = RoundedCornerShape(12.dp),
-          border = BorderStroke(1.dp, voltColors.brandAccent.copy(alpha = 0.5f)),
+          border = BorderStroke(1.dp, ncColors.brandAccent.copy(alpha = 0.5f)),
           colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
           modifier = Modifier.fillMaxWidth().testTag("player_load_subtitle_button"),
         ) {
           Icon(
             imageVector = Icons.Default.Subtitles,
             contentDescription = null,
-            tint = voltColors.brandAccent,
+            tint = ncColors.brandAccent,
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -315,10 +315,10 @@ internal fun PlayerAdvancedControlSheet(
               Surface(
                 shape = RoundedCornerShape(12.dp),
                 color =
-                  if (isCurrent) voltColors.brandAccent.copy(alpha = 0.22f)
+                  if (isCurrent) ncColors.brandAccent.copy(alpha = 0.22f)
                   else Color.White.copy(alpha = 0.06f),
                 border =
-                  if (isCurrent) BorderStroke(1.dp, voltColors.brandAccent)
+                  if (isCurrent) BorderStroke(1.dp, ncColors.brandAccent)
                   else null,
                 modifier =
                   Modifier.fillMaxWidth()
@@ -334,7 +334,7 @@ internal fun PlayerAdvancedControlSheet(
                   Text(
                     text = "${index + 1}.",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isCurrent) voltColors.brandAccent else Color(0xFFA0A4B0),
+                    color = if (isCurrent) ncColors.brandAccent else Color(0xFFA0A4B0),
                   )
                   Text(
                     text = item.title,
@@ -358,7 +358,7 @@ internal fun PlayerAdvancedControlSheet(
 
 @Composable
 private fun SectionHeader(icon: ImageVector, title: String) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -366,7 +366,7 @@ private fun SectionHeader(icon: ImageVector, title: String) {
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = voltColors.brandAccent,
+      tint = ncColors.brandAccent,
       modifier = Modifier.size(17.dp),
     )
     Text(
@@ -384,16 +384,16 @@ private fun StudioChoiceChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(10.dp),
-    color = if (selected) voltColors.brandAccent else Color.White.copy(alpha = 0.12f),
+    color = if (selected) ncColors.brandAccent else Color.White.copy(alpha = 0.12f),
     modifier = modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-      color = if (selected) voltColors.onBrandAccent else Color.White,
+      color = if (selected) ncColors.onBrandAccent else Color.White,
       maxLines = 1,
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
     )

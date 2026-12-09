@@ -61,7 +61,7 @@ fun EdgeGestureOverlay(
   modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
@@ -184,7 +184,7 @@ fun EdgeGestureOverlay(
       if (leftPull.value > 4f) {
         val progress = (leftPull.value / triggerPx).coerceIn(0f, 1f)
         val armed = leftPull.value >= triggerPx
-        val pillTint = if (armed) voltColors.emeraldShield else voltColors.brandAccent
+        val pillTint = if (armed) ncColors.emeraldShield else ncColors.brandAccent
         Box(
           modifier =
             Modifier.align(Alignment.CenterStart)
@@ -224,7 +224,7 @@ fun EdgeGestureOverlay(
       if (rightPull.value > 4f && canGoForward) {
         val progress = (rightPull.value / triggerPx).coerceIn(0f, 1f)
         val armed = rightPull.value >= triggerPx
-        val pillTint = if (armed) voltColors.emeraldShield else voltColors.brandAccent
+        val pillTint = if (armed) ncColors.emeraldShield else ncColors.brandAccent
         Box(
           modifier =
             Modifier.align(Alignment.CenterEnd)

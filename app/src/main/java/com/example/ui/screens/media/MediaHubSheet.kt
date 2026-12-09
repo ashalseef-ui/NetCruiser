@@ -86,7 +86,7 @@ fun MediaHubSheet(
   onCopyUrlToast: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -165,7 +165,7 @@ fun MediaHubSheet(
           if (detectedMedia.isNotEmpty()) {
             Surface(
               shape = RoundedCornerShape(100.dp),
-              color = voltColors.emeraldShield.copy(alpha = 0.14f),
+              color = ncColors.emeraldShield.copy(alpha = 0.14f),
               modifier =
                 Modifier.minimumInteractiveComponentSize()
                   .clip(RoundedCornerShape(100.dp))
@@ -180,20 +180,20 @@ fun MediaHubSheet(
                 Icon(
                   imageVector = Icons.Default.Refresh,
                   contentDescription = "Query file sizes",
-                  tint = voltColors.emeraldShield,
+                  tint = ncColors.emeraldShield,
                   modifier = Modifier.size(15.dp),
                 )
                 Text(
                   text = "Sizes",
                   style = MaterialTheme.typography.labelMedium,
-                  color = voltColors.emeraldShield,
+                  color = ncColors.emeraldShield,
                 )
               }
             }
           }
           Surface(
             shape = RoundedCornerShape(100.dp),
-            color = voltColors.brandAccent.copy(alpha = 0.14f),
+            color = ncColors.brandAccent.copy(alpha = 0.14f),
             modifier =
               Modifier.minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(100.dp))
@@ -208,13 +208,13 @@ fun MediaHubSheet(
               Icon(
                 imageVector = Icons.Default.Radar,
                 contentDescription = "Scan page for videos",
-                tint = voltColors.brandAccent,
+                tint = ncColors.brandAccent,
                 modifier = Modifier.size(15.dp),
               )
               Text(
                 text = "Scan",
                 style = MaterialTheme.typography.labelMedium,
-                color = voltColors.brandAccent,
+                color = ncColors.brandAccent,
               )
             }
           }
@@ -225,8 +225,8 @@ fun MediaHubSheet(
 
       Surface(
         shape = RoundedCornerShape(16.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.cardSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
       ) {
         Row(
@@ -241,7 +241,7 @@ fun MediaHubSheet(
             val selected = selectedTab == idx
             Surface(
               shape = RoundedCornerShape(12.dp),
-              color = if (selected) voltColors.brandAccent else Color.Transparent,
+              color = if (selected) ncColors.brandAccent else Color.Transparent,
               modifier =
                 Modifier.weight(1f)
                   .heightIn(min = 48.dp)
@@ -259,7 +259,7 @@ fun MediaHubSheet(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                   ),
                   color =
-                    if (selected) voltColors.onBrandAccent
+                    if (selected) ncColors.onBrandAccent
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,

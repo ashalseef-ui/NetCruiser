@@ -46,10 +46,10 @@ internal fun BrowserNavigationRail(
   onOpenMenu: () -> Unit,
   onRequestExit: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
 
   NavigationRail(
-    containerColor = voltColors.dockSurface,
+    containerColor = ncColors.dockSurface,
     modifier =
       Modifier.statusBarsPadding().let {
         if (!bottomBarConsumesNavInset) it.navigationBarsPadding() else it
@@ -123,7 +123,7 @@ internal fun BrowserNavigationRail(
           Icons.Default.Public,
           contentDescription = stringResource(R.string.cd_vpn_status),
           tint =
-            if (isVpnActive) voltColors.emeraldShield
+            if (isVpnActive) ncColors.emeraldShield
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },

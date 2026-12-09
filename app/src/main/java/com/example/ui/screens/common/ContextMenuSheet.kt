@@ -71,7 +71,7 @@ fun WebContextMenuSheet(
   onCopiedToast: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -92,9 +92,9 @@ fun WebContextMenuSheet(
     }
   val headerTint =
     when {
-      isMediaTarget -> voltColors.amberAccent
-      !target.linkUrl.isNullOrBlank() -> voltColors.brandAccent
-      else -> voltColors.emeraldShield
+      isMediaTarget -> ncColors.amberAccent
+      !target.linkUrl.isNullOrBlank() -> ncColors.brandAccent
+      else -> ncColors.emeraldShield
     }
   val headerTitle =
     target.mediaTitle?.takeIf { it.isNotBlank() }
@@ -127,8 +127,8 @@ fun WebContextMenuSheet(
     ) {
       Surface(
         shape = RoundedCornerShape(18.dp),
-        color = voltColors.cardSurface,
-        border = BorderStroke(1.dp, voltColors.cardBorder),
+        color = ncColors.cardSurface,
+        border = BorderStroke(1.dp, ncColors.cardBorder),
         modifier = Modifier.fillMaxWidth().testTag("context_menu_header"),
       ) {
         Row(
@@ -174,7 +174,7 @@ fun WebContextMenuSheet(
               Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy address",
-                tint = voltColors.brandAccent,
+                tint = ncColors.brandAccent,
                 modifier = Modifier.size(18.dp),
               )
             }
@@ -188,7 +188,7 @@ fun WebContextMenuSheet(
           icon = Icons.Default.PlayCircle,
           title = "Play in Internal Player",
           subtitle = "NetCruiser Cinema player with speed, PiP & background audio",
-          accentColor = voltColors.amberAccent,
+          accentColor = ncColors.amberAccent,
           onClick = {
             onPlayMediaInternal(mUrl, target.mediaTitle, target.mediaKind, target.pageUrl)
           },
@@ -198,7 +198,7 @@ fun WebContextMenuSheet(
           icon = Icons.AutoMirrored.Filled.OpenInNew,
           title = "Open in External Player",
           subtitle = "Send stream to VLC, MX, or installed media apps",
-          accentColor = voltColors.brandAccent,
+          accentColor = ncColors.brandAccent,
           onClick = {
             onOpenMediaExternal(mUrl, target.mediaTitle, target.mediaKind, target.pageUrl)
           },
@@ -209,7 +209,7 @@ fun WebContextMenuSheet(
             icon = Icons.Default.Download,
             title = "Download Media",
             subtitle = "Save directly to Downloads/NetCruiser",
-            accentColor = voltColors.emeraldShield,
+            accentColor = ncColors.emeraldShield,
             onClick = {
               onDismiss()
               onDownloadUrl(
@@ -229,7 +229,7 @@ fun WebContextMenuSheet(
         val canTabOpen = navUrl.startsWith("http://", true) || navUrl.startsWith("https://", true)
         if (canTabOpen) {
           if (isMediaTarget) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = ncColors.cardBorder)
           }
           ContextMenuActionRow(
             icon = Icons.Default.Language,
@@ -244,7 +244,7 @@ fun WebContextMenuSheet(
           ContextMenuActionRow(
             icon = Icons.Default.AddToQueue,
             title = "Open in New Tab",
-            accentColor = voltColors.brandAccent,
+            accentColor = ncColors.brandAccent,
             onClick = {
               onDismiss()
               onOpenNewTab(navUrl, false)
@@ -254,7 +254,7 @@ fun WebContextMenuSheet(
           ContextMenuActionRow(
             icon = Icons.Outlined.VisibilityOff,
             title = "Open in Private Tab",
-            accentColor = voltColors.incognitoAccent,
+            accentColor = ncColors.incognitoAccent,
             onClick = {
               onDismiss()
               onOpenNewTab(navUrl, true)
@@ -265,7 +265,7 @@ fun WebContextMenuSheet(
             ContextMenuActionRow(
               icon = Icons.Default.Download,
               title = "Download Link",
-              accentColor = voltColors.emeraldShield,
+              accentColor = ncColors.emeraldShield,
               onClick = {
                 onDismiss()
                 onDownloadUrl(navUrl, target.linkText, "application/octet-stream", target.pageUrl)
@@ -307,12 +307,12 @@ fun WebContextMenuSheet(
       if (hasImage) {
         val imgUrl = target.imageUrl!!
         if (!navUrl.isNullOrBlank() || isMediaTarget) {
-          HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
+          HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = ncColors.cardBorder)
         }
         ContextMenuActionRow(
           icon = Icons.Default.Image,
           title = "Open Image in New Tab",
-          accentColor = voltColors.brandAccent,
+          accentColor = ncColors.brandAccent,
           onClick = {
             onDismiss()
             onOpenNewTab(imgUrl, false)
@@ -322,7 +322,7 @@ fun WebContextMenuSheet(
         ContextMenuActionRow(
           icon = Icons.Default.Download,
           title = "Download Image",
-          accentColor = voltColors.emeraldShield,
+          accentColor = ncColors.emeraldShield,
           onClick = {
             onDismiss()
             onDownloadUrl(imgUrl, null, "image/*", target.pageUrl)
@@ -348,7 +348,7 @@ fun WebContextMenuSheet(
       }
 
       if (target.bookmarkId != null && onDeleteBookmark != null) {
-        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = voltColors.cardBorder)
+        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = ncColors.cardBorder)
         ContextMenuActionRow(
           icon = Icons.Default.DeleteOutline,
           title = "Remove from Pinned Sites",
@@ -375,11 +375,11 @@ private fun ContextMenuActionRow(
   testTag: String,
   subtitle: String? = null,
 ) {
-  val voltColors = LocalNetCruiserColors.current
+  val ncColors = LocalNetCruiserColors.current
   Surface(
     shape = RoundedCornerShape(14.dp),
-    color = voltColors.cardSurface,
-    border = BorderStroke(1.dp, voltColors.cardBorder.copy(alpha = 0.6f)),
+    color = ncColors.cardSurface,
+    border = BorderStroke(1.dp, ncColors.cardBorder.copy(alpha = 0.6f)),
     modifier =
       Modifier.fillMaxWidth()
         .minimumInteractiveComponentSize()

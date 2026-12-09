@@ -12,7 +12,7 @@ import com.example.vpn.WireGuardMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.netCruiserDataStore by preferencesDataStore(name = "volt_browser_prefs")
+private val Context.netCruiserDataStore by preferencesDataStore(name = "netcruiser_browser_prefs")
 
 class NetCruiserPreferences(private val context: Context) {
 
