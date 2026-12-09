@@ -517,7 +517,7 @@ class ExampleRobolectricTest {
         mapOf("Sec-Purpose" to "prefetch"),
       )
     assertTrue(blockPrefetch)
-    assertTrue(prefetchBytes > 0L)
+    assertEquals(0L, prefetchBytes)
 
     val (blockSourceMap, _) = NetCruiserDataSaver.shouldBlockForDataSaver(Uri.parse("https://cdn.example.com/app.js.map"))
     assertTrue(blockSourceMap)
@@ -780,10 +780,10 @@ class ExampleRobolectricTest {
 
   @Test
   fun `media downloader rejects oversized data urls`() {
-    val overDecodedLimit = "data:application/octet-stream;base64," + "A".repeat(34_952_540)
-    assertNull(MediaDownloader.parseDataUrl(overDecodedLimit))
+    val overDecoded5Mb = "data:application/octet-stream;base64," + "A".repeat(7_000_000)
+    assertNull(MediaDownloader.parseDataUrl(overDecoded5Mb))
 
-    val overCharLimit = "data:text/plain;base64," + "A".repeat(36_000_005)
+    val overCharLimit = "data:text/plain;base64," + "A".repeat(7_500_005)
     assertNull(MediaDownloader.parseDataUrl(overCharLimit))
   }
 
@@ -1069,7 +1069,7 @@ class ExampleRobolectricTest {
         override fun onTitleReceived(tabId: String, title: String) = Unit
         override fun onTrackerBlocked(tabId: String, bytesSaved: Long) = Unit
         override fun onMediaDetected(tabId: String, items: List<DetectedMediaItem>) = Unit
-        override fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String) = Unit
+        override fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String, hasUserGesture: Boolean, tabId: String) = Unit
         override fun onOpenNewTabRequested(url: String) = Unit
         override fun onCreatePopupTabRequested(isIncognito: Boolean): String? = null
         override fun onHttpsUpgradeFailed(tabId: String, failedHttpsUrl: String, fallbackHttpUrl: String, reason: String) = Unit
@@ -1142,5 +1142,199 @@ class ExampleRobolectricTest {
       bmp.recycle()
       File(context.cacheDir, "favicons").deleteRecursively()
     }
+  }
+
+  @Test
+  fun `js media bridge enforces single-use nonces and tighter message limits for blob downloads`() {
+    val received = mutableListOf<Triple<String, String, Boolean>>()
+    val bridge =
+      com.example.browser.NetCruiserMediaJsBridge(
+        onDetected = {},
+        currentPageUrlProvider = { "https://example.com/files" },
+        onBlobDownloaded = { dataUrl, suggestedName, _, hasGesture ->
+          received.add(Triple(dataUrl, suggestedName, hasGesture))
+        },
+      )
+
+    val validDataUrl = "data:application/pdf;base64,JVBERi0xLjQ="
+    // Unsolicited blobDownload without nonce must be rejected
+    bridge.handleWebMessage(
+      """{"type":"blobDownload","payload":{"dataUrl":"$validDataUrl","suggestedName":"driveby.pdf","mimeType":"application/pdf"}}"""
+    )
+    bridge.handleWebMessage(
+      """{"type":"blobDownload","payload":{"dataUrl":"$validDataUrl","suggestedName":"driveby.pdf","mimeType":"application/pdf","nonce":"forged"}}"""
+    )
+    bridge.onBlobDownloadData(validDataUrl, "driveby.pdf", "application/pdf", "forged")
+    assertTrue(received.isEmpty())
+
+    // Oversized control message (>128 KB) without pending blob nonce must be rejected
+    val hugeMediaMessage = """{"type":"mediaFound","payload":"""" + "x".repeat(140_000) + """"}"""
+    bridge.handleWebMessage(hugeMediaMessage)
+    assertTrue(received.isEmpty())
+
+    // Valid issued nonce works once and records user gesture, then replay is rejected
+    val nonce = bridge.issueBlobDownloadNonce(hasUserGesture = false, suggestedNameHint = "report.pdf", mimeTypeHint = "application/pdf")
+    bridge.handleWebMessage(
+      """{"type":"blobDownload","payload":{"dataUrl":"$validDataUrl","suggestedName":"report.pdf","mimeType":"application/pdf","nonce":"$nonce"}}"""
+    )
+    assertEquals(1, received.size)
+    assertEquals(false, received.first().third)
+
+    // Replay with same nonce must fail
+    bridge.handleWebMessage(
+      """{"type":"blobDownload","payload":{"dataUrl":"$validDataUrl","suggestedName":"report.pdf","mimeType":"application/pdf","nonce":"$nonce"}}"""
+    )
+    bridge.onBlobDownloadData(validDataUrl, "report.pdf", "application/pdf", nonce)
+    assertEquals(1, received.size)
+  }
+
+  @Test
+  fun `webview origin resolver restricts web messages to exact top-frame http origins`() {
+    assertEquals("https://example.com", WebViewTabPool.resolveTopFrameOriginRule("https://Example.COM/path?a=1#h"))
+    assertEquals("http://localhost:8080", WebViewTabPool.resolveTopFrameOriginRule("http://localhost:8080/app"))
+    assertEquals("https://example.com", WebViewTabPool.resolveTopFrameOriginRule("https://example.com:443/"))
+    assertEquals("http://example.com", WebViewTabPool.resolveTopFrameOriginRule("http://example.com:80/"))
+    assertEquals("https://[::1]:8443", WebViewTabPool.resolveTopFrameOriginRule("https://[::1]:8443/test"))
+    assertNull(WebViewTabPool.resolveTopFrameOriginRule("about:blank"))
+    assertNull(WebViewTabPool.resolveTopFrameOriginRule("javascript:alert(1)"))
+    assertNull(WebViewTabPool.resolveTopFrameOriginRule("file:///etc/passwd"))
+    assertNull(WebViewTabPool.resolveTopFrameOriginRule("data:text/html,hi"))
+    assertNull(WebViewTabPool.resolveTopFrameOriginRule(""))
+  }
+
+  @Test
+  fun `kill switch blocks okhttp speed engine relay manager and generates webrtc websocket blockers while https-only defaults on`() =
+    kotlinx.coroutines.runBlocking {
+      val defaults = com.example.data.BrowserSettings()
+      assertTrue(defaults.httpsOnlyEnabled)
+
+      val context = ApplicationProvider.getApplicationContext<Context>()
+      val speedEngine = NetCruiserSpeedEngine(context)
+      speedEngine.updateKillSwitchBlocking(true)
+      val err =
+        kotlin.runCatching {
+          speedEngine.okHttpClient.newCall(
+            okhttp3.Request.Builder().url("https://example.com/test.bin").build()
+          ).execute()
+        }.exceptionOrNull()
+      assertNotNull(err)
+      assertTrue(err is java.io.IOException)
+      assertTrue(err!!.message.orEmpty().contains("Kill Switch", ignoreCase = true))
+
+      val relayManager = PublicRelayManager(isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking })
+      assertNull(relayManager.fetchCurrentExitIp())
+      val scan = relayManager.fetchAndProbePublicRelays()
+      assertTrue(scan.relays.isEmpty())
+      assertEquals(0, scan.totalCandidatesScanned)
+
+      val killScript = UBlockEngine.killSwitchBlockScript()
+      assertTrue(killScript.contains("WebSocket"))
+      assertTrue(killScript.contains("RTCPeerConnection"))
+      assertTrue(killScript.contains("webkitRTCPeerConnection"))
+      assertTrue(killScript.contains("mozRTCPeerConnection"))
+
+      speedEngine.shutdown()
+    }
+
+  @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+  @Test
+  fun `media service caller validation allows own app and system controllers while rejecting untrusted callers`() {
+    val myPkg = "com.aistudio.voltbrowser.xkqvmw"
+    val myUid = 10150
+
+    val ownController =
+      androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        myPkg,
+        1234,
+        myUid,
+        1,
+        1,
+        false,
+        android.os.Bundle.EMPTY,
+      )
+    assertTrue(
+      com.example.media.NetCruiserMediaService.isAllowedMediaController(
+        session = null,
+        controller = ownController,
+        expectedPackageName = myPkg,
+        expectedUid = myUid,
+      )
+    )
+
+    val spoofedPkgWrongUid =
+      androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        myPkg,
+        2222,
+        10999,
+        1,
+        1,
+        false,
+        android.os.Bundle.EMPTY,
+      )
+    assertFalse(
+      com.example.media.NetCruiserMediaService.isAllowedMediaController(
+        session = null,
+        controller = spoofedPkgWrongUid,
+        expectedPackageName = myPkg,
+        expectedUid = myUid,
+      )
+    )
+
+    val thirdPartyUntrusted =
+      androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "com.example.attacker",
+        3333,
+        10999,
+        1,
+        1,
+        false,
+        android.os.Bundle.EMPTY,
+      )
+    assertFalse(
+      com.example.media.NetCruiserMediaService.isAllowedMediaController(
+        session = null,
+        controller = thirdPartyUntrusted,
+        expectedPackageName = myPkg,
+        expectedUid = myUid,
+      )
+    )
+
+    val systemUiController =
+      androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "com.android.systemui",
+        999,
+        android.os.Process.SYSTEM_UID,
+        1,
+        1,
+        false,
+        android.os.Bundle.EMPTY,
+      )
+    assertTrue(
+      com.example.media.NetCruiserMediaService.isAllowedMediaController(
+        session = null,
+        controller = systemUiController,
+        expectedPackageName = myPkg,
+        expectedUid = myUid,
+      )
+    )
+
+    val trustedController =
+      androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "com.android.bluetooth",
+        1002,
+        1002,
+        1,
+        1,
+        true,
+        android.os.Bundle.EMPTY,
+      )
+    assertTrue(
+      com.example.media.NetCruiserMediaService.isAllowedMediaController(
+        session = null,
+        controller = trustedController,
+        expectedPackageName = myPkg,
+        expectedUid = myUid,
+      )
+    )
   }
 }

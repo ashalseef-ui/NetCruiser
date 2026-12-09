@@ -11,7 +11,7 @@ import com.example.data.BrowserTabState
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Handles Android system Password Manager / Autofill framework triggers for active tabs. */
-internal class SocialHubActions(
+internal class AutofillActions(
   private val app: Application,
   private val webViewPool: WebViewTabPool,
   private val hasSystemAutofill: MutableStateFlow<Boolean>,
@@ -19,17 +19,17 @@ internal class SocialHubActions(
   private val onCloseSheet: () -> Unit,
   private val onShowMessage: (String) -> Unit,
 ) {
-  fun refreshSocialAppStates() {
+  fun refreshAutofillStates() {
     hasSystemAutofill.value = isSystemAutofillEnabled(app)
   }
 
-  fun triggerSocialAutofill() {
+  fun triggerAutofill() {
     val tab = activeTabProvider()
     if (tab.isSpeedDial) {
       onShowMessage("Open a website login page first, then tap Fill login")
       return
     }
-    refreshSocialAppStates()
+    refreshAutofillStates()
     val requested = webViewPool.requestAutofill(tab.id)
     if (requested) {
       onCloseSheet()

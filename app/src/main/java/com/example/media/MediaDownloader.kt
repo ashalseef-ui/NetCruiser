@@ -9,6 +9,7 @@ import com.example.data.DownloadItemEntity
 import com.example.data.DownloadStatus
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ class MediaDownloader(
   private val scope: CoroutineScope,
   maxSegments: Int = SegmentedDownloader.DEFAULT_MAX_SEGMENTS,
   minSegmentedBytes: Long = SegmentedDownloader.DEFAULT_MIN_SEGMENTED_BYTES,
+  private val isKillSwitchBlocking: () -> Boolean = { false },
 ) {
   private val activeJobs = ConcurrentHashMap<Long, Job>()
   private val exportHelper = MediaExportHelper(context)
@@ -69,6 +71,7 @@ class MediaDownloader(
     val isHttp = trimmedUrl.startsWith("http://", true) || trimmedUrl.startsWith("https://", true)
     val isDataUrl = trimmedUrl.startsWith("data:", ignoreCase = true)
     if (!isHttp && !isDataUrl) return
+    if (isHttp && isKillSwitchBlocking()) return
 
     if (isDataUrl) {
       enqueueDataUrlDownload(trimmedUrl, suggestedFileName, mimeType, contentDisposition)
@@ -130,6 +133,7 @@ class MediaDownloader(
    * when partial state exists on disk, or restarts cleanly if adaptive or missing on disk.
    */
   fun resumeOrRetryDownload(item: DownloadItemEntity, referer: String? = null) {
+    if (isKillSwitchBlocking()) return
     val trimmedUrl = item.url.trim()
     val lowerUrl = trimmedUrl.lowercase(Locale.US)
     val cleanMime = DownloadFileNaming.normalizeMimeType(item.mimeType)
@@ -185,6 +189,7 @@ class MediaDownloader(
    * re-enqueuing resumable HTTP transfers or finalizing expired data URLs cleanly.
    */
   suspend fun recoverInterruptedDownloads() {
+    if (isKillSwitchBlocking()) return
     val orphaned = repository.getActiveDownloadsSnapshot()
     if (orphaned.isEmpty()) return
 
@@ -299,6 +304,9 @@ class MediaDownloader(
     resumePartial: Boolean,
     onProgressUpdate: suspend (file: File, downloaded: Long, total: Long, streams: Int) -> Unit = { _, _, _, _ -> },
   ) {
+    if (isKillSwitchBlocking()) {
+      throw IOException("Blocked by NetCruiser VPN Kill Switch")
+    }
     if (isAdaptiveStream) {
       adaptiveExporter.downloadAdaptiveStreamAsMp4(
         id = id,

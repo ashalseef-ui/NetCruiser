@@ -84,7 +84,7 @@ class NetCruiserPreferences(private val context: Context) {
         adBlockLevel = adBlockLevel,
         ublockCustomFilters = prefs[Keys.UBLOCK_CUSTOM_FILTERS].orEmpty(),
         liteModeEnabled = prefs[Keys.LITE_MODE] ?: false,
-        httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: false,
+        httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: true,
         darkWebEnabled = prefs[Keys.DARK_WEB] ?: true,
         desktopModeEnabled = prefs[Keys.DESKTOP_MODE] ?: false,
         autoWireGuardOnLaunchEnabled = prefs[Keys.AUTO_WIREGUARD_ON_LAUNCH] ?: false,

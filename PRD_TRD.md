@@ -121,7 +121,7 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
   - For Private tabs, isolates cookies via `WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)` and `ProfileStore` when `WebViewFeature.MULTI_PROFILE` is supported, disables third-party cookies, and sets `IMPORTANT_FOR_AUTOFILL_NO` (API 26+).
   - Handles `onCreateWindow` popups by resolving `resultMsg.obj as WebView.WebViewTransport`, honoring `request?.hasGesture()`, instantiating the new tab's `WebView`, and calling `resultMsg.sendToTarget()`.
 - **JS Bridge Hardening (`WebViewTabPool` & `MediaSniffer`):**
-  - Prefers `WebViewCompat.addWebMessageListener(webView, "VoltMediaChannel", setOf("*"), ...)` gated by `WebViewFeature.WEB_MESSAGE_LISTENER`, falling back to `addJavascriptInterface(jsBridge, "VoltMediaBridge")` only on older WebView implementations.
+  - Prefers `WebViewCompat.addWebMessageListener(webView, "NetCruiserMediaChannel", setOf("*"), ...)` gated by `WebViewFeature.WEB_MESSAGE_LISTENER`, falling back to `addJavascriptInterface(jsBridge, "NetCruiserMediaBridge")` only on older WebView implementations.
   - Caps incoming JSON message payload length and item count inside `NetCruiserMediaJsBridge` to mitigate DOM/bridge flooding.
 - **Data Saver (`NetCruiserDataSaver`):**
   - Evaluates both URL extension (`png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`; `woff`, `woff2`, `ttf`, `otf`, `eot`) and HTTP `Accept` headers (`image/`, `font/`).
@@ -131,7 +131,7 @@ Configured via `gradle/libs.versions.toml` and `app/build.gradle.kts`:
 
 #### 2.3.2 Security, Encryption & Site Controls
 - **At-Rest Config Encryption (`SecureConfigCipher`):**
-  - Uses `AndroidKeyStore` (`volt_wg_config_aes_v1`) with 256-bit `AES/GCM/NoPadding`, 12-byte IV, 128-bit authentication tag, `android.util.Base64.NO_WRAP`, and version prefix `enc:v1:`.
+  - Uses `AndroidKeyStore` (`netcruiser_wg_config_aes_v1`) with 256-bit `AES/GCM/NoPadding`, 12-byte IV, 128-bit authentication tag, `android.util.Base64.NO_WRAP`, and version prefix `enc:v1:`.
   - `encrypt()` throws `IllegalStateException` if the Keystore is unavailable—callers (`saveWarpConfig`, `saveCustomWireGuardConfig`) catch the error, abort saving plaintext, and surface an error message to the UI.
   - `decrypt()` supports legacy plaintext passthrough (strings without `enc:v1:`) and returns `null` if decryption fails, triggering `warpConfigDecryptFailed` / `customWgConfigDecryptFailed` warnings prompting user re-import.
 - **Navigation Guards (`resolveOutgoingNavigation`):**

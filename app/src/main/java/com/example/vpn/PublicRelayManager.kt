@@ -4,6 +4,7 @@ import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import com.example.vpn.relay.RelayFeedFetcher
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -33,13 +34,21 @@ data class RelayScanSummary(
   val totalCandidatesScanned: Int,
 )
 
-class PublicRelayManager {
+class PublicRelayManager(
+  private val isKillSwitchBlocking: () -> Boolean = { false },
+) {
 
   private val proxyExecutor = Dispatchers.IO.asExecutor()
 
   private val directClient: OkHttpClient =
     OkHttpClient.Builder()
       .proxy(Proxy.NO_PROXY)
+      .addInterceptor { chain ->
+        if (isKillSwitchBlocking()) {
+          throw IOException("Blocked by NetCruiser VPN Kill Switch")
+        }
+        chain.proceed(chain.request())
+      }
       .connectionPool(ConnectionPool(24, 2, TimeUnit.MINUTES))
       .connectTimeout(2200, TimeUnit.MILLISECONDS)
       .readTimeout(2200, TimeUnit.MILLISECONDS)
@@ -50,6 +59,7 @@ class PublicRelayManager {
     timeoutMs: Long = 1800L,
   ): PublicIpInfo? =
     withContext(Dispatchers.IO) {
+      if (isKillSwitchBlocking()) return@withContext null
       val client =
         if (viaRelay == null) {
           directClient
@@ -118,6 +128,9 @@ class PublicRelayManager {
     httpsTimeoutMs: Long = 1800L,
   ): RelayScanSummary =
     withContext(Dispatchers.IO) {
+      if (isKillSwitchBlocking()) {
+        return@withContext RelayScanSummary(emptyList(), 0)
+      }
       val candidates = RelayFeedFetcher.fetchMultiSourceCandidates(directClient, excludeIds)
       if (candidates.isEmpty()) {
         return@withContext RelayScanSummary(emptyList(), 0)
@@ -201,6 +214,7 @@ class PublicRelayManager {
   }
 
   private fun probeTcpConnect(ip: String, port: Int, timeoutMs: Int): Long? {
+    if (isKillSwitchBlocking()) return null
     val started = System.currentTimeMillis()
     return runCatching {
       Socket().use { socket ->

@@ -22,6 +22,8 @@ import com.example.data.SitePermissionEntity
 import com.example.data.SitePermissionType
 import com.example.data.SiteSettingEntity
 import com.example.data.WebContextMenuTarget
+import java.net.URI
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +39,14 @@ interface TabWebCallbacks {
   fun onTitleReceived(tabId: String, title: String)
   fun onTrackerBlocked(tabId: String, bytesSaved: Long)
   fun onMediaDetected(tabId: String, items: List<DetectedMediaItem>)
-  fun onDownloadRequested(url: String, userAgent: String, contentDisposition: String, mimeType: String)
+  fun onDownloadRequested(
+    url: String,
+    userAgent: String,
+    contentDisposition: String,
+    mimeType: String,
+    hasUserGesture: Boolean = false,
+    tabId: String = "",
+  )
   fun onOpenNewTabRequested(url: String)
   fun onCreatePopupTabRequested(isIncognito: Boolean): String?
   fun onHttpsUpgradeFailed(tabId: String, failedHttpsUrl: String, fallbackHttpUrl: String, reason: String)
@@ -85,6 +94,9 @@ class WebViewTabPool(
   private val appliedWebSettings = HashMap<String, AppliedWebSettings>()
   private val documentStartScriptHandlers = HashMap<String, ScriptHandler>()
   private val appliedDocScriptSignatures = HashMap<String, String>()
+  private val tabMediaBridges = ConcurrentHashMap<String, NetCruiserMediaJsBridge>()
+  private val appliedWebMessageOrigins = HashMap<String, String?>()
+  private val lastUserGestureTimestamps = ConcurrentHashMap<String, Long>()
   override val pageStartTimestamps = HashMap<String, Long>()
   override val currentUrls = HashMap<String, String>()
   override val currentTitles = HashMap<String, String>()
@@ -97,9 +109,47 @@ class WebViewTabPool(
 
   @Volatile override var currentSettings: BrowserSettings = BrowserSettings()
   @Volatile override var isKillSwitchBlocking: Boolean = false
+    private set
   override var proxyAuthTargetProvider: (() -> NetCruiserSpeedEngine.ProxyAuthTarget?)? = null
   var proxyCredentialsProvider: (() -> Pair<String, String>?)? = null
   override var isPublicRelayActiveProvider: (() -> Boolean)? = null
+
+  override fun markUserGesture(tabId: String) {
+    lastUserGestureTimestamps[tabId] = System.currentTimeMillis()
+  }
+
+  override fun consumeRecentUserGesture(tabId: String, maxAgeMs: Long): Boolean {
+    val recordedAt = lastUserGestureTimestamps.remove(tabId) ?: return false
+    return System.currentTimeMillis() - recordedAt <= maxAgeMs
+  }
+
+  override fun issueBlobDownloadNonce(
+    tabId: String,
+    hasUserGesture: Boolean,
+    suggestedNameHint: String,
+    mimeTypeHint: String,
+  ): String? =
+    tabMediaBridges[tabId]?.issueBlobDownloadNonce(
+      hasUserGesture = hasUserGesture,
+      suggestedNameHint = suggestedNameHint,
+      mimeTypeHint = mimeTypeHint,
+    )
+
+  fun updateKillSwitchBlocking(blocked: Boolean) {
+    isKillSwitchBlocking = blocked
+    mainScope.launch(Dispatchers.Main) {
+      val js =
+        if (blocked) UBlockEngine.killSwitchBlockScript()
+        else UBlockEngine.killSwitchReleaseScript()
+      webViews.forEach { (tabId, wv) ->
+        if (blocked) {
+          runCatching { wv.stopLoading() }
+        }
+        runCatching { wv.evaluateJavascript(js, null) }
+        installOrUpdateDocumentStartScript(tabId, wv, getSiteOverrideForUrl(currentUrls[tabId]))
+      }
+    }
+  }
 
   private fun resolveAppliedWebSettings(
     settings: BrowserSettings,
@@ -248,7 +298,7 @@ class WebViewTabPool(
         else View.IMPORTANT_FOR_AUTOFILL_YES
     }
 
-    attachJsMediaBridge(webView, tabId, callbacks)
+    attachJsMediaBridge(webView, tabId, callbacks, initialUrl = fallbackUrl)
     TabWebClientFactory.attachTabClients(
       webView = webView,
       tabId = tabId,
@@ -264,7 +314,10 @@ class WebViewTabPool(
     val savedBundle = savedStateBundles.remove(tabId)
     val restored = if (savedBundle != null) webView.restoreState(savedBundle) != null else false
     if (!restored && !fallbackUrl.isNullOrBlank()) {
+      syncWebMessageListenerOrigin(tabId, webView, fallbackUrl)
       webView.loadUrl(fallbackUrl)
+    } else {
+      syncWebMessageListenerOrigin(tabId, webView, webView.url ?: fallbackUrl)
     }
     return webView
   }
@@ -273,12 +326,13 @@ class WebViewTabPool(
     webView: WebView,
     tabId: String,
     callbacks: TabWebCallbacks,
+    initialUrl: String? = null,
   ) {
     val jsBridge =
       NetCruiserMediaJsBridge(
         onDetected = { items -> mainScope.launch(Dispatchers.Main) { callbacks.onMediaDetected(tabId, items) } },
         currentPageUrlProvider = { currentUrls[tabId].orEmpty() },
-        onBlobDownloaded = { dataUrl, suggestedName, mimeType ->
+        onBlobDownloaded = { dataUrl, suggestedName, mimeType, hasUserGesture ->
           mainScope.launch(Dispatchers.Main) {
             val disposition =
               when {
@@ -291,6 +345,8 @@ class WebViewTabPool(
               userAgent = "",
               contentDisposition = disposition,
               mimeType = mimeType,
+              hasUserGesture = hasUserGesture,
+              tabId = tabId,
             )
           }
         },
@@ -310,18 +366,46 @@ class WebViewTabPool(
           mainScope.launch(Dispatchers.Main) { callbacks.onLoginFormDetected(tabId, hasLogin) }
         },
       )
+    tabMediaBridges[tabId] = jsBridge
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      syncWebMessageListenerOrigin(tabId, webView, initialUrl)
+    } else {
+      webView.addJavascriptInterface(jsBridge, WEB_BRIDGE_JS_NAME)
+    }
+  }
+
+  fun syncWebMessageListenerOrigin(tabId: String, url: String?) {
+    val wv = webViews[tabId] ?: return
+    syncWebMessageListenerOrigin(tabId, wv, url)
+  }
+
+  override fun syncWebMessageListenerOrigin(tabId: String, webView: WebView, url: String?) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    val jsBridge = tabMediaBridges[tabId] ?: return
+    val targetOriginRule = resolveTopFrameOriginRule(url)
+    if (appliedWebMessageOrigins.containsKey(tabId) && appliedWebMessageOrigins[tabId] == targetOriginRule) {
+      return
+    }
+    appliedWebMessageOrigins[tabId] = targetOriginRule
+    runCatching { WebViewCompat.removeWebMessageListener(webView, WEB_MESSAGE_CHANNEL_NAME) }
+    if (targetOriginRule == null) return
+
+    runCatching {
       WebViewCompat.addWebMessageListener(
         webView,
-        "NetCruiserMediaChannel",
-        setOf("*"),
-      ) { _, message, _, _, _ ->
+        WEB_MESSAGE_CHANNEL_NAME,
+        setOf(targetOriginRule),
+      ) { view, message, sourceOrigin, isMainFrame, _ ->
+        if (!isMainFrame) return@addWebMessageListener
+        val expectedOrigin =
+          resolveTopFrameOriginRule(view.url?.takeIf { it.isNotBlank() } ?: currentUrls[tabId])
+            ?: return@addWebMessageListener
+        val actualOrigin = resolveTopFrameOriginRule(sourceOrigin.toString()) ?: return@addWebMessageListener
+        if (actualOrigin != expectedOrigin) return@addWebMessageListener
         val payload = message.data ?: return@addWebMessageListener
         jsBridge.handleWebMessage(payload)
       }
-    } else {
-      webView.addJavascriptInterface(jsBridge, "NetCruiserMediaBridge")
     }
   }
 
@@ -333,21 +417,34 @@ class WebViewTabPool(
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
     val jsAllowed = siteOverride?.jsEnabled ?: true
     val ublockActive = jsAllowed && currentSettings.ublockEnabled
+    val killSwitchActive = isKillSwitchBlocking
     val pausedSnapshot = adBlockPausedHosts.toSet()
     val customRuleCount = UBlockEngine.getStats().customRules
     val activeSolSignature =
       UBlockEngine.activeSolutionsSnapshot().map { it.id }.sorted().joinToString(",")
-    val signature = "$ublockActive|$activeSolSignature|$customRuleCount|${pausedSnapshot.sorted().joinToString(",")}"
+    val signature =
+      "$killSwitchActive|$ublockActive|$activeSolSignature|$customRuleCount|${pausedSnapshot.sorted().joinToString(",")}"
     if (appliedDocScriptSignatures[tabId] == signature) return
 
     runCatching { documentStartScriptHandlers.remove(tabId)?.remove() }
     appliedDocScriptSignatures[tabId] = signature
 
-    val script =
+    val adBlockScript =
       UBlockEngine.documentStartScript(
         enabled = ublockActive,
         pausedHosts = pausedSnapshot,
-      ) ?: return
+      )
+    val script =
+      buildString {
+        if (killSwitchActive) {
+          append(UBlockEngine.killSwitchBlockScript())
+          append('\n')
+        }
+        if (!adBlockScript.isNullOrBlank()) {
+          append(adBlockScript)
+        }
+      }.takeIf { it.isNotBlank() } ?: return
+
     runCatching {
       val handler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*"))
       documentStartScriptHandlers[tabId] = handler
@@ -376,7 +473,17 @@ class WebViewTabPool(
     if (saved && !stateBundle.isEmpty) {
       savedStateBundles[evictId] = stateBundle
     }
-    runCatching { documentStartScriptHandlers.remove(evictId)?.remove() }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      runCatching { documentStartScriptHandlers.remove(evictId)?.remove() }
+    } else {
+      documentStartScriptHandlers.remove(evictId)
+    }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      runCatching { WebViewCompat.removeWebMessageListener(wv, WEB_MESSAGE_CHANNEL_NAME) }
+    }
+    appliedWebMessageOrigins.remove(evictId)
+    tabMediaBridges.remove(evictId)?.clearPendingBlobNonces()
+    lastUserGestureTimestamps.remove(evictId)
     appliedDocScriptSignatures.remove(evictId)
     (wv.parent as? ViewGroup)?.removeView(wv)
     wv.stopLoading()
@@ -445,9 +552,19 @@ class WebViewTabPool(
   fun destroyTab(tabId: String) {
     savedStateBundles.remove(tabId)
     val wasIncognito = incognitoTabIds.remove(tabId)
-    runCatching { documentStartScriptHandlers.remove(tabId)?.remove() }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      runCatching { documentStartScriptHandlers.remove(tabId)?.remove() }
+    } else {
+      documentStartScriptHandlers.remove(tabId)
+    }
     appliedDocScriptSignatures.remove(tabId)
+    appliedWebMessageOrigins.remove(tabId)
+    tabMediaBridges.remove(tabId)?.clearPendingBlobNonces()
+    lastUserGestureTimestamps.remove(tabId)
     webViews.remove(tabId)?.let { wv ->
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        runCatching { WebViewCompat.removeWebMessageListener(wv, WEB_MESSAGE_CHANNEL_NAME) }
+      }
       (wv.parent as? ViewGroup)?.removeView(wv)
       wv.stopLoading()
       speedEngine.wipeEphemeralCacheAndStorage(wv, wipeGlobalProfileStorage = false)
@@ -475,6 +592,9 @@ class WebViewTabPool(
     adBlockPausedHosts.clear()
     documentStartScriptHandlers.clear()
     appliedDocScriptSignatures.clear()
+    appliedWebMessageOrigins.clear()
+    tabMediaBridges.clear()
+    lastUserGestureTimestamps.clear()
     wipeAllCacheAndCookies()
     appliedWebSettings.clear()
     pageStartTimestamps.clear()
@@ -487,7 +607,31 @@ class WebViewTabPool(
     const val MAX_LIVE_WEBVIEWS = 5
     const val PRIVATE_PROFILE_NAME = "netcruiser_private"
     const val MAX_SAVED_STATE_BYTES = 256 * 1024
-    const val MAX_BLOB_DOWNLOAD_BYTES = 25 * 1024 * 1024
+    const val MAX_BLOB_DOWNLOAD_BYTES = 5 * 1024 * 1024
+    const val MAX_USER_GESTURE_AGE_MS = 4_000L
+    const val WEB_MESSAGE_CHANNEL_NAME = "NetCruiserMediaChannel"
+    const val WEB_BRIDGE_JS_NAME = "NetCruiserMediaBridge"
+
+    fun resolveTopFrameOriginRule(url: String?): String? {
+      if (url.isNullOrBlank()) return null
+      val parsed = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+      val scheme = parsed.scheme?.lowercase(Locale.US) ?: return null
+      if (scheme != "http" && scheme != "https") return null
+      val rawHost = parsed.host?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+      val host =
+        if (rawHost.contains(':') && !rawHost.startsWith("[")) {
+          "[$rawHost]"
+        } else {
+          rawHost
+        }
+      val port = parsed.port
+      val defaultPort = if (scheme == "https") 443 else 80
+      return if (port > 0 && port != defaultPort) {
+        "$scheme://$host:$port"
+      } else {
+        "$scheme://$host"
+      }
+    }
 
     private val mediaCompatBypassHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val adBlockPausedHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()

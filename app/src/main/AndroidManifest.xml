@@ -27,7 +27,7 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="application/x-mpegURL" />
+            <data android:mimeType="application/x-mpegurl" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -75,7 +75,7 @@
                 <data android:scheme="file" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
-                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/x-mpegurl" />
                 <data android:mimeType="application/vnd.apple.mpegurl" />
                 <data android:mimeType="application/dash+xml" />
             </intent-filter>

@@ -1,10 +1,12 @@
 package com.example.browser.webview
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.DownloadListener
 import android.webkit.GeolocationPermissions
@@ -60,6 +62,15 @@ internal interface TabPoolRuntimeAccess {
   fun getSiteOverrideForUrl(urlOrHost: String?): SiteHostOverride?
   fun applySettingsIfChanged(tabId: String, webView: WebView, isIncognito: Boolean, siteOverride: SiteHostOverride?)
   fun installOrUpdateDocumentStartScript(tabId: String, webView: WebView, siteOverride: SiteHostOverride?)
+  fun syncWebMessageListenerOrigin(tabId: String, webView: WebView, url: String?)
+  fun markUserGesture(tabId: String)
+  fun consumeRecentUserGesture(tabId: String, maxAgeMs: Long = WebViewTabPool.MAX_USER_GESTURE_AGE_MS): Boolean
+  fun issueBlobDownloadNonce(
+    tabId: String,
+    hasUserGesture: Boolean,
+    suggestedNameHint: String = "",
+    mimeTypeHint: String = "",
+  ): String?
   fun getOrCreateWebView(tabId: String, isIncognito: Boolean, callbacks: TabWebCallbacks, fallbackUrl: String? = null): WebView
 }
 
@@ -118,6 +129,9 @@ internal object TabWebClientFactory {
           if (settings.httpsOnlyEnabled && host.isNotEmpty() && !runtime.httpsOnlyBypassedHosts.contains(host)) {
             val upgraded = WebViewTabPool.upgradeHttpToHttps(url)
             runtime.upgradedFromHttpTabs[tabId] = url to upgraded
+            if (view != null) {
+              runtime.syncWebMessageListenerOrigin(tabId, view, upgraded)
+            }
             view?.loadUrl(upgraded)
             return true
           }
@@ -130,6 +144,9 @@ internal object TabWebClientFactory {
             }
             return true
           }
+        }
+        if (isMainFrame && view != null) {
+          runtime.syncWebMessageListenerOrigin(tabId, view, url)
         }
         return false
       }
@@ -150,6 +167,12 @@ internal object TabWebClientFactory {
         }
         val uri = request?.url ?: return null
         val isMainFrame = request.isForMainFrame
+        if (isMainFrame && view != null) {
+          val navUrl = uri.toString()
+          runtime.mainScope.launch(Dispatchers.Main) {
+            runtime.syncWebMessageListenerOrigin(tabId, view, navUrl)
+          }
+        }
         val pageUrl = runtime.currentUrls[tabId].orEmpty()
         val isSiteBypassed = WebViewTabPool.isHostMediaCompatBypassed(pageUrl)
         val isAdBlockPaused = WebViewTabPool.isHostAdBlockPaused(pageUrl)
@@ -212,6 +235,7 @@ internal object TabWebClientFactory {
         runtime.pageStartTimestamps[tabId] = System.currentTimeMillis()
         val override = runtime.getSiteOverrideForUrl(resolvedUrl)
         if (view != null) {
+          runtime.syncWebMessageListenerOrigin(tabId, view, resolvedUrl)
           runtime.applySettingsIfChanged(
             tabId = tabId,
             webView = view,
@@ -219,6 +243,11 @@ internal object TabWebClientFactory {
             siteOverride = override,
           )
           runtime.installOrUpdateDocumentStartScript(tabId, view, override)
+          if (runtime.isKillSwitchBlocking &&
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+          ) {
+            view.evaluateJavascript(UBlockEngine.killSwitchBlockScript(), null)
+          }
           if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
             override?.jsEnabled != false &&
             !WebViewTabPool.isHostAdBlockPaused(resolvedUrl) &&
@@ -241,6 +270,9 @@ internal object TabWebClientFactory {
         super.onPageFinished(view, url)
         val resolvedUrl = url.orEmpty()
         runtime.currentUrls[tabId] = resolvedUrl
+        if (view != null) {
+          runtime.syncWebMessageListenerOrigin(tabId, view, resolvedUrl)
+        }
         val title = view?.title.orEmpty().ifBlank { resolvedUrl }
         runtime.currentTitles[tabId] = title
         val startedAt = runtime.pageStartTimestamps.remove(tabId) ?: System.currentTimeMillis()
@@ -488,19 +520,42 @@ internal object TabWebClientFactory {
       }
     }
 
+  @SuppressLint("ClickableViewAccessibility")
   private fun attachDownloadAndContextListeners(
     webView: WebView,
     tabId: String,
     runtime: TabPoolRuntimeAccess,
     callbacks: TabWebCallbacks,
   ) {
+    webView.setOnTouchListener { _, event ->
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN,
+        MotionEvent.ACTION_UP -> runtime.markUserGesture(tabId)
+      }
+      false
+    }
+
     webView.setDownloadListener(
       DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-        val rawUrl = url.orEmpty()
-        if (rawUrl.startsWith("blob:", ignoreCase = true)) {
+        if (runtime.isKillSwitchBlocking) return@DownloadListener
+        val rawUrl = url.orEmpty().trim()
+        val isBlob = rawUrl.startsWith("blob:", ignoreCase = true)
+        val isHttp = rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true)
+        val isData = rawUrl.startsWith("data:", ignoreCase = true)
+        if (!isBlob && !isHttp && !isData) return@DownloadListener
+
+        val hasGesture = runtime.consumeRecentUserGesture(tabId)
+        if (isBlob) {
+          val nonce =
+            runtime.issueBlobDownloadNonce(
+              tabId = tabId,
+              hasUserGesture = hasGesture,
+              suggestedNameHint = contentDisposition.orEmpty(),
+              mimeTypeHint = mimetype.orEmpty(),
+            ) ?: return@DownloadListener
           val js =
             """
-            (function(bUrl, dispName, mime, maxBytes) {
+            (function(bUrl, dispName, mime, maxBytes, reqNonce) {
               fetch(bUrl).then(function(r) { return r.blob(); }).then(function(blob) {
                 if (blob.size > maxBytes) { return; }
                 var reader = new FileReader();
@@ -510,15 +565,15 @@ internal object TabWebClientFactory {
                   if (window.NetCruiserMediaChannel && typeof window.NetCruiserMediaChannel.postMessage === 'function') {
                     window.NetCruiserMediaChannel.postMessage(JSON.stringify({
                       type: 'blobDownload',
-                      payload: { dataUrl: reader.result, suggestedName: dispName, mimeType: resolvedMime }
+                      payload: { dataUrl: reader.result, suggestedName: dispName, mimeType: resolvedMime, nonce: reqNonce }
                     }));
                   } else if (window.NetCruiserMediaBridge && window.NetCruiserMediaBridge.onBlobDownloadData) {
-                    window.NetCruiserMediaBridge.onBlobDownloadData(reader.result, dispName, resolvedMime);
+                    window.NetCruiserMediaBridge.onBlobDownloadData(reader.result, dispName, resolvedMime, reqNonce);
                   }
                 };
                 reader.readAsDataURL(blob);
               }).catch(function() {});
-            })(${JSONObject.quote(rawUrl)}, ${JSONObject.quote(contentDisposition.orEmpty())}, ${JSONObject.quote(mimetype.orEmpty())}, ${WebViewTabPool.MAX_BLOB_DOWNLOAD_BYTES});
+            })(${JSONObject.quote(rawUrl)}, ${JSONObject.quote(contentDisposition.orEmpty())}, ${JSONObject.quote(mimetype.orEmpty())}, ${WebViewTabPool.MAX_BLOB_DOWNLOAD_BYTES}, ${JSONObject.quote(nonce)});
             """.trimIndent()
           webView.evaluateJavascript(js, null)
         } else {
@@ -527,6 +582,8 @@ internal object TabWebClientFactory {
             userAgent = userAgent.orEmpty(),
             contentDisposition = contentDisposition.orEmpty(),
             mimeType = mimetype.orEmpty(),
+            hasUserGesture = hasGesture,
+            tabId = tabId,
           )
         }
       }

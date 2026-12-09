@@ -90,6 +90,7 @@ data class MediaPlayerUiState(
     get() = ExternalMediaSupport.resizeModeLabel(resizeMode)
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MediaPlaybackManager(
   private val context: Context,
   private val scope: CoroutineScope,

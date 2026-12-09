@@ -94,6 +94,63 @@ internal object UBlockScriptlets {
   fun emptyTextResponse() =
     WebResourceResponse("text/plain", "utf-8", 200, "OK", CORS_HEADERS, ByteArrayInputStream(ByteArray(0)))
 
+  fun buildKillSwitchBlockScript(): String =
+    """
+      (function() {
+        try {
+          window.__netcruiserKillSwitch = true;
+          if (window.__netcruiserKillSwitchInstalled) return;
+          window.__netcruiserKillSwitchInstalled = true;
+          var msg = 'Blocked by NetCruiser VPN Kill Switch';
+          var wrapCtor = function(OrigCtor) {
+            if (typeof OrigCtor !== 'function') return OrigCtor;
+            var Wrapped = function() {
+              if (window.__netcruiserKillSwitch) {
+                throw new DOMException(msg, 'SecurityError');
+              }
+              var args = Array.prototype.slice.call(arguments);
+              return new (Function.prototype.bind.apply(OrigCtor, [null].concat(args)))();
+            };
+            Wrapped.prototype = OrigCtor.prototype;
+            return Wrapped;
+          };
+          if (window.WebSocket) window.WebSocket = wrapCtor(window.WebSocket);
+          if (window.RTCPeerConnection) window.RTCPeerConnection = wrapCtor(window.RTCPeerConnection);
+          if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = wrapCtor(window.webkitRTCPeerConnection);
+          if (window.mozRTCPeerConnection) window.mozRTCPeerConnection = wrapCtor(window.mozRTCPeerConnection);
+          if (window.EventSource) window.EventSource = wrapCtor(window.EventSource);
+          if (typeof window.fetch === 'function') {
+            var origFetch = window.fetch;
+            window.fetch = function() {
+              if (window.__netcruiserKillSwitch) {
+                return Promise.reject(new TypeError(msg));
+              }
+              return origFetch.apply(this, arguments);
+            };
+          }
+          if (window.XMLHttpRequest && XMLHttpRequest.prototype && XMLHttpRequest.prototype.open) {
+            var origOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function() {
+              if (window.__netcruiserKillSwitch) {
+                throw new DOMException(msg, 'NetworkError');
+              }
+              return origOpen.apply(this, arguments);
+            };
+          }
+          if (navigator && typeof navigator.sendBeacon === 'function') {
+            var origBeacon = navigator.sendBeacon.bind(navigator);
+            navigator.sendBeacon = function(url, data) {
+              if (window.__netcruiserKillSwitch) return false;
+              return origBeacon(url, data);
+            };
+          }
+        } catch(_) {}
+      })();
+    """.trimIndent()
+
+  fun buildKillSwitchReleaseScript(): String =
+    "try { window.__netcruiserKillSwitch = false; } catch(_) {}"
+
   fun buildDocumentStartScript(
     genericCosmeticSelectors: List<String>,
     domainCosmeticRules: List<UBlockCosmeticRule>,

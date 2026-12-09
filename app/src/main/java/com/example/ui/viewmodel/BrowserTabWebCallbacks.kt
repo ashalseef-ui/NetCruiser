@@ -31,7 +31,13 @@ internal class BrowserTabWebCallbacks(
   private val updateTab: (String, (BrowserTabState) -> BrowserTabState) -> Unit,
   private val onNewTabRequested: (isIncognito: Boolean, url: String) -> Unit,
   private val onCreatePopupTab: (isIncognito: Boolean) -> String,
-  private val onDownloadRequestedFromWeb: (url: String, mimeType: String, contentDisposition: String) -> Unit,
+  private val onDownloadRequestedFromWeb: (
+    url: String,
+    mimeType: String,
+    contentDisposition: String,
+    hasUserGesture: Boolean,
+    sourceTabId: String,
+  ) -> Unit,
   private val onFullscreenViewChanged: (Pair<View, WebChromeClient.CustomViewCallback>?) -> Unit,
   private val onClearFullscreenView: () -> Unit,
   private val onContextMenuRequestedForActiveTab: (WebContextMenuTarget) -> Unit,
@@ -131,8 +137,10 @@ internal class BrowserTabWebCallbacks(
     userAgent: String,
     contentDisposition: String,
     mimeType: String,
+    hasUserGesture: Boolean,
+    tabId: String,
   ) {
-    onDownloadRequestedFromWeb(url, mimeType, contentDisposition)
+    onDownloadRequestedFromWeb(url, mimeType, contentDisposition, hasUserGesture, tabId)
   }
 
   override fun onOpenNewTabRequested(url: String) {

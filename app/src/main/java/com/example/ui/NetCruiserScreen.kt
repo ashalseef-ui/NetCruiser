@@ -99,6 +99,7 @@ fun NetCruiserScreen(
   val sessionDataUsedBytes by viewModel.sessionDataUsedBytes.collectAsStateWithLifecycle()
   val pendingSitePermissionPrompt by viewModel.pendingSitePermissionPrompt.collectAsStateWithLifecycle()
   val pendingRuntimePermissions by viewModel.pendingRuntimePermissionRequest.collectAsStateWithLifecycle()
+  val pendingWebDownloadPrompt by viewModel.pendingWebDownloadPrompt.collectAsStateWithLifecycle()
 
   val isMediaOverlayFullscreen = mediaState.isVisible && !mediaState.isMinimized && !isInPipMode
   val isAnyFullscreen = fullscreenCustomView != null || isBrowserFullscreen || isMediaOverlayFullscreen
@@ -522,6 +523,7 @@ fun NetCruiserScreen(
       runWithVpnConsent = runWithVpnConsent,
       contextMenuTarget = contextMenuTarget,
       pendingSitePermissionPrompt = pendingSitePermissionPrompt,
+      pendingWebDownloadPrompt = pendingWebDownloadPrompt,
     )
   }
 }

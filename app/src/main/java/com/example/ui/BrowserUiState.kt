@@ -30,3 +30,14 @@ data class RuntimePermissionRequestState(
   val permissions: List<String>,
   val onResult: (Boolean) -> Unit,
 )
+
+/** Pending webpage download confirmation shown when a download was triggered without a recent user tap. */
+data class PendingWebDownloadPrompt(
+  val url: String,
+  val fileName: String,
+  val mimeType: String,
+  val contentDisposition: String,
+  val referer: String?,
+  val sourceHost: String,
+  val isDataOrBlob: Boolean,
+)

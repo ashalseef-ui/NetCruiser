@@ -14,8 +14,8 @@ data class DecodedDataUrl(
  * Decodes RFC 2397 `data:` URLs (base64 and percent-encoded) with an upper memory guard.
  */
 object DataUrlDecoder {
-  const val MAX_DATA_URL_BYTES = 25 * 1024 * 1024
-  private const val MAX_DATA_URL_CHARS = 36_000_000
+  const val MAX_DATA_URL_BYTES = 5 * 1024 * 1024
+  private const val MAX_DATA_URL_CHARS = 7_500_000
 
   fun parse(dataUrl: String): DecodedDataUrl? {
     if (!dataUrl.startsWith("data:", ignoreCase = true)) return null

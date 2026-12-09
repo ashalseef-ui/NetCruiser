@@ -16,13 +16,18 @@
 -keep class * extends androidx.room.RoomDatabase { *; }
 -dontwarn androidx.room.room-compiler**
 
-# WireGuard Tunnel & JNI Go backend
--keep class com.wireguard.** { *; }
--dontwarn com.wireguard.**
+# WireGuard Tunnel & JNI Go backend (keep only GoBackend JNI methods and Android VpnService entry point)
+-keep class com.wireguard.android.backend.GoBackend {
+    public <init>(android.content.Context);
+    native <methods>;
+}
+-keep class com.wireguard.android.backend.GoBackend$VpnService {
+    public <init>();
+}
 
-# Media3 / ExoPlayer
--keep class androidx.media3.** { *; }
--dontwarn androidx.media3.**
+# Media3 / ExoPlayer (consumer rules inside androidx.media3 AARs handle internal components;
+# keep only the MediaSessionService entry point)
+-keep class * extends androidx.media3.session.MediaSessionService { *; }
 
 # WorkManager background download queue
 -keep class com.example.media.MediaDownloadWorker { *; }

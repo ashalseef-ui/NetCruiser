@@ -32,7 +32,9 @@ internal class TabNavigationActions(
   }
 
   fun loadUrlInActiveEngine(tabId: String, isIncognito: Boolean, url: String) {
-    webViewPool.getOrCreateWebView(tabId, isIncognito, tabWebCallbacksProvider()).loadUrl(url)
+    val wv = webViewPool.getOrCreateWebView(tabId, isIncognito, tabWebCallbacksProvider())
+    webViewPool.syncWebMessageListenerOrigin(tabId, wv, url)
+    wv.loadUrl(url)
   }
 
   fun createPopupTab(isIncognito: Boolean): String {

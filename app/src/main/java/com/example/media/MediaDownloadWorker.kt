@@ -74,11 +74,32 @@ class MediaDownloadWorker(
           AppDatabase.getInstance(applicationContext),
           NetCruiserPreferences(applicationContext),
         )
-    val okHttpClient = app?.speedEngine?.okHttpClient ?: OkHttpClient()
+    val isKillSwitchBlocking = { (applicationContext as? NetCruiserApp)?.speedEngine?.isKillSwitchBlocking == true }
+    val okHttpClient =
+      app?.speedEngine?.okHttpClient
+        ?: OkHttpClient.Builder()
+          .addInterceptor { chain ->
+            if (isKillSwitchBlocking()) {
+              throw IOException("Blocked by NetCruiser VPN Kill Switch")
+            }
+            chain.proceed(chain.request())
+          }
+          .build()
 
     val existing = repository.getDownloadById(downloadId)
     if (existing == null || existing.status == DownloadStatus.CANCELLED.name) {
       return Result.success()
+    }
+
+    if (isKillSwitchBlocking()) {
+      repository.updateDownloadProgress(
+        id = downloadId,
+        downloaded = existing.downloadedBytes,
+        total = existing.totalBytes,
+        status = DownloadStatus.FAILED,
+        localPath = existing.localPath,
+      )
+      return Result.failure()
     }
 
     val targetFile = File(existing.localPath.ifBlank { targetPath })
@@ -98,6 +119,7 @@ class MediaDownloadWorker(
           okHttpClient = okHttpClient,
           repository = repository,
           scope = this,
+          isKillSwitchBlocking = isKillSwitchBlocking,
         )
 
       try {

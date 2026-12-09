@@ -54,7 +54,7 @@ internal fun BrowserOmniboxHost(
     onOpenMediaHub = { viewModel.openMediaHub(0) },
     onOpenTabs = { viewModel.openSheet(BrowserSheet.TAB_SWITCHER) },
     onOpenMenu = { viewModel.openSheet(BrowserSheet.BROWSER_MENU) },
-    onTriggerAutofill = viewModel::triggerSocialAutofill,
+    onTriggerAutofill = viewModel::triggerAutofill,
     onShowToast = viewModel::showMessage,
     onSwipeLeft = viewModel::switchToNextTab,
     onSwipeRight = viewModel::switchToPreviousTab,
@@ -84,6 +84,7 @@ internal fun BrowserSheetHost(
   runWithVpnConsent: (() -> Unit) -> Unit,
   contextMenuTarget: WebContextMenuTarget?,
   pendingSitePermissionPrompt: SitePermissionPromptState?,
+  pendingWebDownloadPrompt: PendingWebDownloadPrompt? = null,
 ) {
   when (activeSheet) {
     BrowserSheet.MEDIA_HUB -> {
@@ -163,7 +164,7 @@ internal fun BrowserSheetHost(
         onOpenDownloads = { viewModel.openMediaHub(1) },
         onOpenSettings = { viewModel.openSheet(BrowserSheet.SETTINGS) },
         onRequestExit = { viewModel.openSheet(BrowserSheet.EXIT_CONFIRM) },
-        onTriggerAutofill = viewModel::triggerSocialAutofill,
+        onTriggerAutofill = viewModel::triggerAutofill,
         onDismiss = viewModel::closeSheet,
       )
     }
@@ -269,6 +270,14 @@ internal fun BrowserSheetHost(
     SitePermissionPromptDialog(
       prompt = prompt,
       onDecision = viewModel::respondToSitePermissionPrompt,
+    )
+  }
+
+  pendingWebDownloadPrompt?.let { prompt ->
+    WebDownloadConfirmDialog(
+      prompt = prompt,
+      onConfirm = viewModel::confirmPendingWebDownload,
+      onDismiss = viewModel::dismissPendingWebDownload,
     )
   }
 }

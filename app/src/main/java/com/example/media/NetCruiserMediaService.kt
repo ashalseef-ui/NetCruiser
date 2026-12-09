@@ -2,6 +2,7 @@ package com.example.media
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -91,9 +92,23 @@ class NetCruiserMediaService : MediaSessionService() {
 
     setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build())
 
+    val sessionCallback =
+      object : MediaSession.Callback {
+        override fun onConnect(
+          session: MediaSession,
+          controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+          if (!isAllowedMediaController(session, controller, packageName)) {
+            return MediaSession.ConnectionResult.reject()
+          }
+          return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+        }
+      }
+
     mediaSession =
       MediaSession.Builder(this, player)
         .setSessionActivity(sessionActivityPendingIntent)
+        .setCallback(sessionCallback)
         .build()
   }
 
@@ -113,5 +128,31 @@ class NetCruiserMediaService : MediaSessionService() {
       mediaSession = null
     }
     super.onDestroy()
+  }
+
+  companion object {
+    @OptIn(UnstableApi::class)
+    internal fun isAllowedMediaController(
+      session: MediaSession?,
+      controller: MediaSession.ControllerInfo,
+      expectedPackageName: String,
+      expectedUid: Int = Process.myUid(),
+    ): Boolean {
+      if (controller.uid == expectedUid && controller.packageName == expectedPackageName) {
+        return true
+      }
+      if (controller.uid == Process.SYSTEM_UID) {
+        return true
+      }
+      if (
+        session != null &&
+          (session.isMediaNotificationController(controller) ||
+            session.isAutomotiveController(controller) ||
+            session.isAutoCompanionController(controller))
+      ) {
+        return true
+      }
+      return controller.isTrusted
+    }
   }
 }

@@ -55,6 +55,8 @@ class NetCruiserSpeedEngine(private val context: Context) {
   private val activeProxyAuthRef = AtomicReference<ProxyAuthTarget?>(null)
 
   @Volatile var dataSaverEnabled: Boolean = false
+  @Volatile var isKillSwitchBlocking: Boolean = false
+    private set
   @Volatile var isWebViewWarmedUp: Boolean = false
     private set
 
@@ -99,6 +101,9 @@ class NetCruiserSpeedEngine(private val context: Context) {
           .build()
       }
       .addInterceptor { chain ->
+        if (isKillSwitchBlocking) {
+          throw IOException("Blocked by NetCruiser VPN Kill Switch")
+        }
         val orig = chain.request()
         val savingData = dataSaverEnabled || isDeviceSavingData()
         val builder = orig.newBuilder()
@@ -175,12 +180,20 @@ class NetCruiserSpeedEngine(private val context: Context) {
     }
   }
 
+  fun updateKillSwitchBlocking(blocked: Boolean) {
+    isKillSwitchBlocking = blocked
+    if (blocked) {
+      prewarmedHosts.clear()
+      runCatching { okHttpClient.dispatcher.cancelAll() }
+    }
+  }
+
   /**
    * Resolves DNS and warms up TLS/HTTP2 socket connection in OkHttp pool ahead of direct navigation.
-   * Skipped when routing via a proxy or when Data Saver / metered connection policy is active.
+   * Skipped when Kill Switch is active, routing via a proxy, or when Data Saver / metered policy is active.
    */
   fun prewarmOrigin(rawUrl: String) {
-    if (activeProxyRef.get() != null || dataSaverEnabled || isDeviceSavingData()) return
+    if (isKillSwitchBlocking || activeProxyRef.get() != null || dataSaverEnabled || isDeviceSavingData()) return
     val normalized = normalizeInputToUrl(rawUrl, SearchEngine.DUCKDUCKGO, forceUrlOnly = true) ?: return
     val host = runCatching { URI(normalized).host }.getOrNull()?.trim() ?: return
     if (!isValidPrewarmHost(host)) return

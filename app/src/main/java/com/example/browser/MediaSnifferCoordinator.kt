@@ -51,6 +51,12 @@ class MediaSnifferCoordinator(
     forceReprobe: Boolean = false,
     isManualResolve: Boolean = false,
   ) {
+    if (speedEngine.isKillSwitchBlocking) {
+      if (isManualResolve) {
+        onShowMessage("Blocked by VPN Kill Switch")
+      }
+      return
+    }
     val currentTab = tabProvider(tabId)
     val existingMap = currentTab?.detectedMedia?.associateBy { it.url }.orEmpty()
     val rejectedSet =

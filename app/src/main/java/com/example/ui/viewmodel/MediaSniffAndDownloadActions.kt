@@ -26,6 +26,7 @@ internal class MediaSniffAndDownloadActions(
   private val mediaDownloader: MediaDownloader,
   private val mediaSnifferCoordinator: MediaSnifferCoordinator,
   private val activeTabProvider: () -> BrowserTabState,
+  private val isKillSwitchBlocking: () -> Boolean = { false },
   private val onCloseSheet: () -> Unit,
   private val onShowMessage: (String) -> Unit,
 ) {
@@ -112,6 +113,10 @@ internal class MediaSniffAndDownloadActions(
     referer: String? = activeTabProvider().url.takeIf { it.startsWith("http") },
     contentDisposition: String? = null,
   ) {
+    if (isKillSwitchBlocking()) {
+      onShowMessage("Blocked by VPN Kill Switch")
+      return
+    }
     val trimmed = url.trim()
     val isHttp = trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)
     val isDataUrl = trimmed.startsWith("data:", true)
@@ -136,6 +141,10 @@ internal class MediaSniffAndDownloadActions(
 
   /** Resumes a paused/failed HTTP download via HTTP Range when partial bytes exist, or retries cleanly. */
   fun retryDownload(item: DownloadItemEntity) {
+    if (isKillSwitchBlocking()) {
+      onShowMessage("Blocked by VPN Kill Switch")
+      return
+    }
     scope.launch {
       if (item.url.startsWith("data:", ignoreCase = true) && MediaDownloader.parseDataUrl(item.url) == null) {
         onShowMessage("Blob/data download expired — please trigger it from the webpage again")

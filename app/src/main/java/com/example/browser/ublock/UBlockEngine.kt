@@ -278,6 +278,10 @@ object UBlockEngine {
     }
   }
 
+  fun killSwitchBlockScript(): String = UBlockScriptlets.buildKillSwitchBlockScript()
+
+  fun killSwitchReleaseScript(): String = UBlockScriptlets.buildKillSwitchReleaseScript()
+
   fun documentStartScript(
     enabled: Boolean = true,
     pageUrl: String = "",

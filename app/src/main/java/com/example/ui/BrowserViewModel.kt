@@ -33,7 +33,7 @@ import com.example.ui.viewmodel.BrowserTabWebCallbacks
 import com.example.ui.viewmodel.MediaPlaybackActions
 import com.example.ui.viewmodel.MediaSniffAndDownloadActions
 import com.example.ui.viewmodel.SiteControlActions
-import com.example.ui.viewmodel.SocialHubActions
+import com.example.ui.viewmodel.AutofillActions
 import com.example.ui.viewmodel.TabNavigationActions
 import com.example.vpn.ProxyProtocolFilter
 import com.example.vpn.PublicRelayNode
@@ -69,7 +69,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   val webViewPool = WebViewTabPool(application, speedEngine, viewModelScope)
   val mediaManager = MediaPlaybackManager(application, viewModelScope)
   private val mediaDownloader =
-    MediaDownloader(application, speedEngine.okHttpClient, repository, viewModelScope)
+    MediaDownloader(
+      context = application,
+      okHttpClient = speedEngine.okHttpClient,
+      repository = repository,
+      scope = viewModelScope,
+      isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking },
+    )
 
   private val initialTab = BrowserTabState(title = "Speed Dial", isSpeedDial = true)
   private val _tabs = MutableStateFlow(listOf(initialTab))
@@ -141,6 +147,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   val pendingRuntimePermissionRequest: StateFlow<RuntimePermissionRequestState?> =
     _pendingRuntimePermissionRequest.asStateFlow()
 
+  private val _pendingWebDownloadPrompt = MutableStateFlow<PendingWebDownloadPrompt?>(null)
+  val pendingWebDownloadPrompt: StateFlow<PendingWebDownloadPrompt?> =
+    _pendingWebDownloadPrompt.asStateFlow()
+
   val mediaPlayerState: StateFlow<MediaPlayerUiState> = mediaManager.uiState
 
   private val vpnCoordinator =
@@ -153,7 +163,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       activeTabProvider = { activeTab.value },
       onReloadActiveTab = { navActions.reloadTabById(activeTab.value.id) },
       onStopAllWebViewLoads = { webViewPool.stopAllLoads() },
-      onKillSwitchBlockingChanged = { blocked -> webViewPool.isKillSwitchBlocking = blocked },
+      onKillSwitchBlockingChanged = { blocked ->
+        speedEngine.updateKillSwitchBlocking(blocked)
+        webViewPool.updateKillSwitchBlocking(blocked)
+      },
       onShowMessage = ::showMessage,
     )
   val vpnState: StateFlow<VpnTunnelState> = vpnCoordinator.vpnState
@@ -193,6 +206,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       mediaDownloader = mediaDownloader,
       mediaSnifferCoordinator = mediaSnifferCoordinator,
       activeTabProvider = { activeTab.value },
+      isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking },
       onCloseSheet = ::closeSheet,
       onShowMessage = ::showMessage,
     )
@@ -231,8 +245,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       onShowMessage = ::showMessage,
     )
 
-  private val socialActions =
-    SocialHubActions(
+  private val autofillActions =
+    AutofillActions(
       app = app,
       webViewPool = webViewPool,
       hasSystemAutofill = _hasSystemAutofill,
@@ -253,8 +267,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
       updateTab = ::updateTab,
       onNewTabRequested = { isIncognito, url -> newTab(isIncognito = isIncognito, initialUrl = url) },
       onCreatePopupTab = navActions::createPopupTab,
-      onDownloadRequestedFromWeb = { url, mimeType, contentDisposition ->
-        downloadMedia(url = url, fileName = null, mimeType = mimeType, contentDisposition = contentDisposition)
+      onDownloadRequestedFromWeb = { url, mimeType, contentDisposition, hasUserGesture, sourceTabId ->
+        handleWebDownloadRequest(
+          url = url,
+          mimeType = mimeType,
+          contentDisposition = contentDisposition,
+          hasUserGesture = hasUserGesture,
+          sourceTabId = sourceTabId,
+        )
       },
       onFullscreenViewChanged = { _fullscreenCustomView.value = it },
       onClearFullscreenView = ::exitHtmlFullscreen,
@@ -265,7 +285,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     webViewPool.proxyAuthTargetProvider = { speedEngine.getActiveProxyAuthTarget() }
     webViewPool.proxyCredentialsProvider = { speedEngine.getActiveProxyCredentials() }
     webViewPool.isPublicRelayActiveProvider = { vpnState.value.activeRelay?.isPublicFreeRelay == true }
-    refreshSocialAppStates()
+    refreshAutofillStates()
     val baselineUidBytes = readAppUidTotalBytes()
     viewModelScope.launch {
       while (isActive) {
@@ -531,6 +551,81 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun resolveMediaOrPlaylistUrl(rawUrl: String) = mediaActions.resolveMediaOrPlaylistUrl(rawUrl)
   fun requeryAllMediaSizes() = mediaActions.requeryAllMediaSizes()
   fun streamDirectMediaUrl(url: String) = mediaActions.streamDirectMediaUrl(url)
+
+  fun handleWebDownloadRequest(
+    url: String,
+    mimeType: String,
+    contentDisposition: String,
+    hasUserGesture: Boolean,
+    sourceTabId: String,
+  ) {
+    if (speedEngine.isKillSwitchBlocking) {
+      showMessage("Download blocked by VPN Kill Switch")
+      return
+    }
+    val sourceUrl = _tabs.value.firstOrNull { it.id == sourceTabId }?.url ?: activeTab.value.url
+    val referer = sourceUrl.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+    val trimmed = url.trim()
+    val isData = trimmed.startsWith("data:", ignoreCase = true)
+    val normalizedMime = MediaDownloader.normalizeMimeType(mimeType)
+    val guessedName =
+      MediaDownloader.sanitizeFileNamePreservingExtension(
+        if (isData) {
+          MediaDownloader.parseDispositionFileName(contentDisposition)
+            ?: MediaDownloader.ensureFileExtension("download", normalizedMime, isAdaptiveStream = false)
+        } else {
+          MediaDownloader.guessDownloadFileName(
+            url = trimmed,
+            contentDisposition = contentDisposition,
+            mimeType = normalizedMime,
+            isAdaptiveStream = false,
+          )
+        }
+      )
+    if (hasUserGesture) {
+      downloadMedia(
+        url = trimmed,
+        fileName = if (isData) guessedName else null,
+        mimeType = mimeType,
+        referer = referer,
+        contentDisposition = contentDisposition,
+      )
+    } else {
+      _pendingWebDownloadPrompt.value =
+        PendingWebDownloadPrompt(
+          url = trimmed,
+          fileName = guessedName,
+          mimeType = normalizedMime,
+          contentDisposition = contentDisposition,
+          referer = referer,
+          sourceHost = WebViewTabPool.normalizeHostKey(sourceUrl).ifBlank {
+            WebViewTabPool.normalizeHostKey(trimmed).ifBlank { "this webpage" }
+          },
+          isDataOrBlob = isData,
+        )
+    }
+  }
+
+  fun confirmPendingWebDownload() {
+    val prompt = _pendingWebDownloadPrompt.value ?: return
+    _pendingWebDownloadPrompt.value = null
+    if (speedEngine.isKillSwitchBlocking) {
+      showMessage("Download blocked by VPN Kill Switch")
+      return
+    }
+    downloadMedia(
+      url = prompt.url,
+      fileName = if (prompt.isDataOrBlob) prompt.fileName else null,
+      mimeType = prompt.mimeType,
+      referer = prompt.referer,
+      contentDisposition = prompt.contentDisposition,
+    )
+  }
+
+  fun dismissPendingWebDownload() {
+    _pendingWebDownloadPrompt.value = null
+  }
+
   fun downloadMedia(
     url: String,
     fileName: String? = null,
@@ -573,14 +668,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
   fun disconnectRelay() = vpnCoordinator.disconnectRelay()
 
   // ---- Delegated System Autofill ----
-  fun refreshSocialAppStates() = socialActions.refreshSocialAppStates()
-  fun triggerSocialAutofill() = socialActions.triggerSocialAutofill()
-  fun openDeviceAutofillSettings() = socialActions.openDeviceAutofillSettings()
+  fun refreshAutofillStates() = autofillActions.refreshAutofillStates()
+  fun triggerAutofill() = autofillActions.triggerAutofill()
+  fun openDeviceAutofillSettings() = autofillActions.openDeviceAutofillSettings()
 
   fun exitAndEraseAllData(eraseAllSavedData: Boolean = false, onComplete: () -> Unit) {
     _activeSheet.value = BrowserSheet.NONE
     _findInPageVisible.value = false
     _isBrowserFullscreen.value = false
+    _pendingWebDownloadPrompt.value = null
     exitHtmlFullscreen()
 
     mediaDownloader.cancelAllDownloads()

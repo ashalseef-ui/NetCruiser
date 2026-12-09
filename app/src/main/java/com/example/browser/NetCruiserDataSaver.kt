@@ -13,7 +13,6 @@ object NetCruiserDataSaver {
 
   const val ESTIMATED_IMAGE_BYTES = 125_000L // ~125 KB per image
   const val ESTIMATED_FONT_BYTES = 55_000L   // ~55 KB per webfont
-  const val ESTIMATED_PREFETCH_BYTES = 180_000L // ~180 KB speculative prefetch saved
   const val ESTIMATED_BLOAT_BYTES = 95_000L // ~95 KB source maps / non-essential assets
 
   private val TRANSPARENT_GIF_BYTES = byteArrayOf(
@@ -43,7 +42,7 @@ object NetCruiserDataSaver {
           it.key.equals("X-Purpose", true)
       }?.value.orEmpty().lowercase(Locale.US)
     if (purposeHeader.contains("prefetch") || purposeHeader.contains("prerender") || purposeHeader.contains("preview")) {
-      return true to ESTIMATED_PREFETCH_BYTES
+      return true to 0L
     }
 
     val cleanPath = uri.toString().substringBefore('?').substringBefore('#').lowercase(Locale.US)

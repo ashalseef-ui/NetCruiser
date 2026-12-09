@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Security
@@ -193,6 +194,63 @@ internal fun SitePermissionPromptDialog(
         modifier = Modifier.testTag("site_perm_deny_button"),
       ) {
         Text("Deny")
+      }
+    },
+  )
+}
+
+/** Confirmation dialog shown before starting a webpage download that lacked a recent user tap. */
+@Composable
+internal fun WebDownloadConfirmDialog(
+  prompt: PendingWebDownloadPrompt,
+  onConfirm: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val ncColors = LocalNetCruiserColors.current
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    modifier = Modifier.testTag("web_download_confirm_dialog"),
+    icon = {
+      Icon(
+        imageVector = Icons.Default.Download,
+        contentDescription = null,
+        tint = ncColors.brandAccent,
+      )
+    },
+    title = { Text("Download File?") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "${prompt.sourceHost} wants to download:",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+          text = prompt.fileName,
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = "Type: ${prompt.mimeType}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onConfirm,
+        modifier = Modifier.testTag("web_download_confirm_button"),
+      ) {
+        Text("Download")
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.testTag("web_download_cancel_button"),
+      ) {
+        Text("Cancel")
       }
     },
   )

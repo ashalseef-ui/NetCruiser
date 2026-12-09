@@ -17,11 +17,17 @@ NetCruiser is a privacy-focused Android web browser built with Kotlin and Jetpac
 See [PRD_TRD.md](PRD_TRD.md) for the complete Product & Technical Requirements Specification.
 
 ## Build Steps
-1. Open the project in Android Studio or build via command line:
+1. **Debug Keystore Requirement**: `app/build.gradle.kts` signs debug builds using `app/debug.keystore`. If `app/debug.keystore` is not present locally (e.g., on a fresh clone), decode the checked-in base64 keystore before building, or generate a local debug keystore:
+   ```bash
+   base64 -d app/debug.keystore.base64 > app/debug.keystore
+   ```
+   *(AI Studio build environments also provision `debug.keystore` automatically; do not commit raw secrets or `local.properties`.)*
+2. **Application ID**: Before publishing your own build, update `applicationId` in `app/build.gradle.kts` to your own unique package name.
+3. Build from command line or Android Studio:
    ```bash
    ./gradlew assembleDebug
    ```
-2. Run unit tests & lint:
+4. Run unit tests & lint:
    ```bash
    ./gradlew :app:testDebugUnitTest :app:lintDebug
    ```

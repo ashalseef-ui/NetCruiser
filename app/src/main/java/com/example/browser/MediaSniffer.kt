@@ -378,15 +378,76 @@ object MediaSniffer {
 class NetCruiserMediaJsBridge(
   private val onDetected: (List<DetectedMediaItem>) -> Unit,
   private val currentPageUrlProvider: () -> String,
-  private val onBlobDownloaded: (dataUrl: String, suggestedName: String, mimeType: String) -> Unit = { _, _, _ -> },
+  private val onBlobDownloaded: (
+    dataUrl: String,
+    suggestedName: String,
+    mimeType: String,
+    hasUserGesture: Boolean,
+  ) -> Unit = { _, _, _, _ -> },
   private val onTouchTarget: (linkUrl: String?, linkText: String?, imageUrl: String?, mediaUrl: String?, mediaTitle: String?) -> Unit = { _, _, _, _, _ -> },
   private val onLoginFormDetected: (Boolean) -> Unit = {},
 ) {
+  private data class PendingBlobRequest(
+    val expiresAtMs: Long,
+    val hasUserGesture: Boolean,
+    val suggestedNameHint: String,
+    val mimeTypeHint: String,
+  )
+
+  private val secureRandom = java.security.SecureRandom()
+  private val pendingBlobNonces = java.util.concurrent.ConcurrentHashMap<String, PendingBlobRequest>()
+
+  fun issueBlobDownloadNonce(
+    hasUserGesture: Boolean,
+    suggestedNameHint: String = "",
+    mimeTypeHint: String = "",
+  ): String {
+    val now = System.currentTimeMillis()
+    pendingBlobNonces.entries.removeIf { it.value.expiresAtMs <= now }
+    while (pendingBlobNonces.size >= MAX_PENDING_BLOB_NONCES) {
+      val oldestKey = pendingBlobNonces.entries.minByOrNull { it.value.expiresAtMs }?.key ?: break
+      pendingBlobNonces.remove(oldestKey)
+    }
+    val bytes = ByteArray(16)
+    secureRandom.nextBytes(bytes)
+    val nonce = bytes.joinToString("") { "%02x".format(Locale.US, it) }
+    pendingBlobNonces[nonce] =
+      PendingBlobRequest(
+        expiresAtMs = now + BLOB_NONCE_TTL_MS,
+        hasUserGesture = hasUserGesture,
+        suggestedNameHint = suggestedNameHint,
+        mimeTypeHint = mimeTypeHint,
+      )
+    return nonce
+  }
+
+  private fun consumeBlobDownloadNonce(nonce: String): PendingBlobRequest? {
+    if (nonce.isBlank()) return null
+    val entry = pendingBlobNonces.remove(nonce) ?: return null
+    return if (entry.expiresAtMs > System.currentTimeMillis()) entry else null
+  }
+
+  fun clearPendingBlobNonces() {
+    pendingBlobNonces.clear()
+  }
+
   fun handleWebMessage(rawMessage: String) {
     if (rawMessage.isBlank() || rawMessage.length > MAX_WEB_MESSAGE_CHARS) return
+    val hasPendingBlobNonce =
+      if (rawMessage.length > MAX_CONTROL_MESSAGE_CHARS) {
+        val now = System.currentTimeMillis()
+        pendingBlobNonces.entries.removeIf { it.value.expiresAtMs <= now }
+        pendingBlobNonces.isNotEmpty()
+      } else {
+        true
+      }
+    if (!hasPendingBlobNonce) return
+
     runCatching {
       val envelope = JSONObject(rawMessage)
-      when (envelope.optString("type")) {
+      val type = envelope.optString("type")
+      if (type != "blobDownload" && rawMessage.length > MAX_CONTROL_MESSAGE_CHARS) return
+      when (type) {
         "mediaFound" -> {
           val array = envelope.optJSONArray("payload") ?: return
           val serialized = array.toString()
@@ -407,10 +468,11 @@ class NetCruiserMediaJsBridge(
         }
         "blobDownload" -> {
           val payload = envelope.optJSONObject("payload") ?: return
-          onBlobDownloadData(
+          acceptBlobDownloadPayload(
             dataUrl = payload.optString("dataUrl"),
             suggestedName = payload.optString("suggestedName"),
             mimeType = payload.optString("mimeType"),
+            nonce = payload.optString("nonce"),
           )
         }
       }
@@ -440,10 +502,33 @@ class NetCruiserMediaJsBridge(
   }
 
   @JavascriptInterface
-  fun onBlobDownloadData(dataUrl: String, suggestedName: String, mimeType: String) {
-    if (dataUrl.startsWith("data:", ignoreCase = true) && dataUrl.length <= MAX_BLOB_DATA_URL_CHARS) {
-      onBlobDownloaded(dataUrl, suggestedName.take(MAX_TITLE_LENGTH), mimeType.take(120))
+  fun onBlobDownloadData(
+    dataUrl: String,
+    suggestedName: String,
+    mimeType: String,
+    nonce: String,
+  ) {
+    acceptBlobDownloadPayload(
+      dataUrl = dataUrl,
+      suggestedName = suggestedName,
+      mimeType = mimeType,
+      nonce = nonce,
+    )
+  }
+
+  private fun acceptBlobDownloadPayload(
+    dataUrl: String,
+    suggestedName: String,
+    mimeType: String,
+    nonce: String,
+  ) {
+    val pending = consumeBlobDownloadNonce(nonce) ?: return
+    if (!dataUrl.startsWith("data:", ignoreCase = true) || dataUrl.length > MAX_BLOB_DATA_URL_CHARS) {
+      return
     }
+    val resolvedName = suggestedName.ifBlank { pending.suggestedNameHint }.take(MAX_TITLE_LENGTH)
+    val resolvedMime = mimeType.ifBlank { pending.mimeTypeHint }.take(120)
+    onBlobDownloaded(dataUrl, resolvedName, resolvedMime, pending.hasUserGesture)
   }
 
   @JavascriptInterface
@@ -516,9 +601,12 @@ class NetCruiserMediaJsBridge(
     const val MAX_MEDIA_JSON_CHARS = 65_536
     const val MAX_MEDIA_ITEMS = 40
     const val MAX_TOUCH_JSON_CHARS = 16_384
-    const val MAX_BLOB_DATA_URL_CHARS = 36_000_000
-    const val MAX_WEB_MESSAGE_CHARS = 37_000_000
+    const val MAX_CONTROL_MESSAGE_CHARS = 128 * 1024
+    const val MAX_BLOB_DATA_URL_CHARS = 7_500_000
+    const val MAX_WEB_MESSAGE_CHARS = 7_600_000
     const val MAX_URL_LENGTH = 4096
     const val MAX_TITLE_LENGTH = 240
+    const val BLOB_NONCE_TTL_MS = 60_000L
+    const val MAX_PENDING_BLOB_NONCES = 16
   }
 }

@@ -28,7 +28,7 @@ class VpnProxyCoordinator(
   private val onKillSwitchBlockingChanged: (Boolean) -> Unit,
   private val onShowMessage: (String) -> Unit,
 ) {
-  val relayManager = PublicRelayManager()
+  val relayManager = PublicRelayManager(isKillSwitchBlocking = { speedEngine.isKillSwitchBlocking })
   private val wireGuardManager = WireGuardManager(app)
   private val _vpnRelayState = MutableStateFlow(VpnTunnelState())
 

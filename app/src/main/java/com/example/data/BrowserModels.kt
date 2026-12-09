@@ -200,7 +200,7 @@ data class BrowserSettings(
   val adBlockLevel: AdBlockLevel = AdBlockLevel.STRICT,
   val ublockCustomFilters: String = "",
   val liteModeEnabled: Boolean = false,
-  val httpsOnlyEnabled: Boolean = false,
+  val httpsOnlyEnabled: Boolean = true,
   val darkWebEnabled: Boolean = true,
   val desktopModeEnabled: Boolean = false,
   val autoWireGuardOnLaunchEnabled: Boolean = false,
